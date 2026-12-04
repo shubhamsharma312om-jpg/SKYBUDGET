@@ -1,0 +1,6 @@
+{
+  "name": "SKYBUDGET",
+  "description": "Intelligent Airfare Estimation & Event Travel Management Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

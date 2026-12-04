@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --color-primary-navy: #0B1F3A;
+    --color-deep-navy: #07172B;
+    --color-electric-blue: #2675F5;
+    --color-sky-blue: #62B5F9;
+    --color-page-bg: #F4F7FB;
+    --color-card-bg: #FFFFFF;
+    --color-primary-text: #172B45;
+    --color-secondary-text: #718096;
+    --color-border: #E6ECF3;
+    --color-success: #16A36A;
+    --color-warning: #E9A23B;
+    --color-danger: #E05252;
+  }
+}
+
+body {
+  background-color: var(--color-page-bg);
+  color: var(--color-primary-text);
+  font-family: 'Inter', sans-serif;
+}
+
+/* Custom scrollbar for sleek aviation UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F4F7FB;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
