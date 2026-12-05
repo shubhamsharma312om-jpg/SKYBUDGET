@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
   Plus,
@@ -17,6 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  Compass,
 } from 'lucide-react';
 import {
   Card,
@@ -74,6 +76,7 @@ function getTodayIso() {
 }
 
 export default function EventsPage() {
+  const navigate = useNavigate();
   const [dbHealth, setDbHealth] = useState(null);
   const [allEvents, setAllEvents] = useState([]);
   const [directoryEvents, setDirectoryEvents] = useState([]);
@@ -457,6 +460,14 @@ export default function EventsPage() {
             </button>
           </div>
 
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Compass}
+            onClick={() => navigate('/events/planning')}
+          >
+            Event Planner
+          </Button>
           <Button
             variant="outline"
             size="sm"

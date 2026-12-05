@@ -4,7 +4,7 @@
  */
 
 import 'dotenv/config';
-import { spawn, type ChildProcess } from 'child_process';
+import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -31,6 +31,16 @@ function resolveExternalFastApiUrl(): string | null {
   return null;
 }
 
+function isLocalFastApiUrl(url: string | null): boolean {
+  if (!url) return true;
+  try {
+    const { hostname } = new URL(url);
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '0.0.0.0';
+  } catch {
+    return false;
+  }
+}
+
 function resolveFastApiPort(): number {
   const parsed = Number.parseInt((process.env.FASTAPI_PORT || String(DEFAULT_FASTAPI_PORT)).trim(), 10);
   if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536 && parsed !== 8000 && parsed !== 3000) {
@@ -39,12 +49,64 @@ function resolveFastApiPort(): number {
   return DEFAULT_FASTAPI_PORT;
 }
 
-function resolvePythonExecutable(backendDir: string): string {
-  const venvPython = path.join(backendDir, '.venv', 'bin', 'python');
-  if (fs.existsSync(venvPython)) {
+function canImportFastApiDeps(pythonBin: string): boolean {
+  try {
+    execFileSync(
+      pythonBin,
+      ['-c', 'import fastapi, uvicorn, sqlalchemy, pymysql, httpx'],
+      { stdio: 'ignore', timeout: 8000 }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensurePythonExecutable(backendDir: string): string {
+  const venvDir = path.join(backendDir, '.venv');
+  const venvPython = path.join(venvDir, 'bin', 'python');
+  const venvPip = path.join(venvDir, 'bin', 'pip');
+  const requirementsPath = path.join(backendDir, 'requirements.txt');
+
+  if (fs.existsSync(venvPython) && canImportFastApiDeps(venvPython)) {
     return venvPython;
   }
-  return 'python3';
+  if (canImportFastApiDeps('python3')) {
+    return 'python3';
+  }
+
+  console.log('[FastAPI] Bootstrapping Python virtual environment in backend/.venv...');
+  try {
+    if (!fs.existsSync(venvPython)) {
+      execFileSync('python3', ['-m', 'venv', '--without-pip', venvDir], {
+        cwd: backendDir,
+        stdio: 'inherit',
+        timeout: 20000,
+      });
+    }
+    if (!fs.existsSync(venvPip)) {
+      const getPipScript = path.join(venvDir, 'get-pip.py');
+      execFileSync('curl', ['-sSL', 'https://bootstrap.pypa.io/get-pip.py', '-o', getPipScript], {
+        cwd: backendDir,
+        stdio: 'inherit',
+        timeout: 30000,
+      });
+      execFileSync(venvPython, [getPipScript], {
+        cwd: backendDir,
+        stdio: 'inherit',
+        timeout: 45000,
+      });
+    }
+    execFileSync(venvPip, ['install', '-q', '-r', requirementsPath], {
+      cwd: backendDir,
+      stdio: 'inherit',
+      timeout: 60000,
+    });
+    return venvPython;
+  } catch (err: any) {
+    console.error('[FastAPI] Failed to bootstrap backend/.venv:', err?.message || err);
+    return fs.existsSync(venvPython) ? venvPython : 'python3';
+  }
 }
 
 async function waitForFastApiReady(baseUrl: string, timeoutMs = 15000): Promise<boolean> {
@@ -83,6 +145,7 @@ async function startServer() {
   const externalFastApiUrl = resolveExternalFastApiUrl();
   const fastApiPort = resolveFastApiPort();
   const fastApiBaseUrl = externalFastApiUrl || `http://127.0.0.1:${fastApiPort}`;
+  const shouldManageLocal = isLocalFastApiUrl(externalFastApiUrl);
 
   let fastApiChild: ChildProcess | null = null;
   let isShuttingDown = false;
@@ -108,10 +171,10 @@ async function startServer() {
     }
   });
 
-  if (!externalFastApiUrl) {
+  if (shouldManageLocal) {
     const alreadyRunning = await waitForFastApiReady(fastApiBaseUrl, 500);
     if (!alreadyRunning) {
-      const pythonBin = resolvePythonExecutable(backendDir);
+      const pythonBin = ensurePythonExecutable(backendDir);
       const existingPythonPath = process.env.PYTHONPATH ? `${backendDir}:${process.env.PYTHONPATH}` : backendDir;
 
       const launchFastApi = () => {

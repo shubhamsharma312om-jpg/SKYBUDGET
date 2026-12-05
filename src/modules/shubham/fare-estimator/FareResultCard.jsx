@@ -36,6 +36,7 @@ export default function FareResultCard({
   predictionMeta,
   modelInfo,
   activeModelName,
+  onPlanTrip,
 }) {
   return (
     <Card title="Prediction Result" subtitle="CatBoost Regressor airfare estimation">
@@ -134,6 +135,25 @@ export default function FareResultCard({
               </span>
             </div>
           </div>
+
+          {typeof predictionResult.predicted_price === 'number' &&
+            Number.isFinite(predictionResult.predicted_price) &&
+            typeof onPlanTrip === 'function' && (
+              <div className="pt-1 space-y-1.5 no-print">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  onClick={onPlanTrip}
+                >
+                  ✈️ Plan This Trip
+                </Button>
+                <p className="text-[11px] text-center text-[#64748B]">
+                  Transfers this exact route, flight context, and predicted fare into Event Planner.
+                </p>
+              </div>
+            )}
 
           <div className="grid grid-cols-2 gap-2 no-print">
             <Button

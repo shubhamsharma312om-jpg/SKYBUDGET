@@ -16,6 +16,7 @@ export const EVENT_TYPE_OPTIONS = [
   { value: 'Corporate', label: 'Corporate' },
   { value: 'Family', label: 'Family' },
   { value: 'Friends', label: 'Friends' },
+  { value: 'Educational', label: 'Educational' },
   { value: 'Other', label: 'Other' },
 ];
 
@@ -23,6 +24,7 @@ export const GROUP_EVENT_TYPE_OPTIONS = [
   { value: 'Corporate', label: 'Corporate' },
   { value: 'Family', label: 'Family' },
   { value: 'Friends', label: 'Friends' },
+  { value: 'Educational', label: 'Educational' },
   { value: 'Other', label: 'Other' },
 ];
 

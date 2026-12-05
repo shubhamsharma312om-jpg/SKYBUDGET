@@ -75,17 +75,36 @@ class TiDBSettings:
         return bool(self.host and self.user and self.password and self.database)
 
 
+def _is_placeholder(val: str | None) -> bool:
+    if not val:
+        return True
+    s = val.strip()
+    if not s:
+        return True
+    upper = s.upper()
+    if s.startswith("<") or s.endswith(">"):
+        return True
+    if any(token in upper for token in ("YOUR_", "PASSWORD", " placeholder", "CHANGE_ME", "REPLACE_ME", "EXAMPLE")):
+        return True
+    return False
+
+
 def get_tidb_settings() -> TiDBSettings:
     database_url = (os.getenv("DATABASE_URL") or "").strip()
+    env_password = (os.getenv("TIDB_PASSWORD") or "").strip()
     ssl_ca = _resolve_ca_bundle()
 
-    if database_url:
+    if database_url and not _is_placeholder(database_url):
         parsed = make_url(database_url)
-        host = (parsed.host or DEFAULT_TIDB_HOST).strip()
-        port = int(parsed.port or DEFAULT_TIDB_PORT)
-        user = (parsed.username or DEFAULT_TIDB_USER).strip()
-        password = parsed.password or (os.getenv("TIDB_PASSWORD") or "")
-        database = (parsed.database or DEFAULT_TIDB_DATABASE).strip()
+        host = (parsed.host or os.getenv("TIDB_HOST") or DEFAULT_TIDB_HOST).strip()
+        port = int(parsed.port or os.getenv("TIDB_PORT") or DEFAULT_TIDB_PORT)
+        user = (parsed.username or os.getenv("TIDB_USER") or DEFAULT_TIDB_USER).strip()
+        url_pw = (parsed.password or "").strip()
+        if env_password and not _is_placeholder(env_password) and (_is_placeholder(url_pw) or url_pw != env_password):
+            password = env_password
+        else:
+            password = "" if _is_placeholder(url_pw) else url_pw
+        database = (parsed.database or os.getenv("TIDB_DATABASE") or DEFAULT_TIDB_DATABASE).strip()
 
         ssl_ca_query = parsed.query.get("ssl_ca") if hasattr(parsed.query, "get") else None
         if isinstance(ssl_ca_query, str) and ssl_ca_query.strip() and os.path.exists(ssl_ca_query.strip()):
@@ -99,7 +118,7 @@ def get_tidb_settings() -> TiDBSettings:
             port = DEFAULT_TIDB_PORT
 
         user = (os.getenv("TIDB_USER") or DEFAULT_TIDB_USER).strip()
-        password = os.getenv("TIDB_PASSWORD") or ""
+        password = "" if _is_placeholder(env_password) else env_password
         database = (os.getenv("TIDB_DATABASE") or DEFAULT_TIDB_DATABASE).strip()
 
     if database.lower() == "sys":
@@ -116,3 +135,4 @@ def get_tidb_settings() -> TiDBSettings:
         ssl_ca=ssl_ca,
         database_url_raw=database_url or None,
     )
+

@@ -14,6 +14,7 @@ import {
   FileText,
   Bell,
   Settings,
+  Compass,
 } from 'lucide-react';
 
 export const NAVIGATION_SECTIONS = [
@@ -37,6 +38,13 @@ export const NAVIGATION_SECTIONS = [
         path: '/events',
         icon: Calendar,
         description: 'Manage corporate events, domestic hubs, and scheduled travel dates.',
+        owner: 'Pranay',
+      },
+      {
+        name: 'Event Planner',
+        path: '/events/planning',
+        icon: Compass,
+        description: 'Plan travel events with optional AI fare prediction context.',
         owner: 'Pranay',
       },
       {
@@ -143,13 +151,13 @@ export const ROUTE_METADATA = {
     ],
   },
   '/events/planning': {
-    title: 'Event Planning',
+    title: 'Event Planner',
     section: 'Travel Operations',
-    description: 'Strategic event scheduling and activity timelines.',
+    description: 'Plan travel events with optional AI fare prediction context.',
     breadcrumbs: [
       { label: 'Travel Operations' },
       { label: 'Events', path: '/events' },
-      { label: 'Planning', path: '/events/planning' },
+      { label: 'Event Planner', path: '/events/planning' },
     ],
   },
   '/travellers': {

@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Calculator,
   Sparkles,
@@ -51,9 +52,14 @@ import {
   getLocalTodayIso,
   validateEstimatorInputs,
 } from './fareEstimatorDefaults';
+import {
+  buildPlannerPredictionContext,
+  setTransientPlannerPredictionContext,
+} from '../../pranay/event-planning/predictionContext';
 import FareResultCard from './FareResultCard';
 
 export default function FareEstimatorPage() {
+  const navigate = useNavigate();
   const [modelStatus, setModelStatus] = useState('connecting'); // 'connected' | 'connecting' | 'unavailable'
   const [healthData, setHealthData] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
@@ -211,12 +217,14 @@ export default function FareEstimatorPage() {
 
     try {
       const result = await predictAirfare(payload);
+      const now = new Date();
       setPredictionResult(result);
       setSubmittedSnapshot(payload);
       setPredictionMeta({
         departureDate,
         bookingDate,
-        predictedAt: new Date().toLocaleString('en-IN', {
+        predictedAtIso: now.toISOString(),
+        predictedAt: now.toLocaleString('en-IN', {
           dateStyle: 'medium',
           timeStyle: 'short',
         }),
@@ -238,6 +246,17 @@ export default function FareEstimatorPage() {
     if (loading) return;
     await runPrediction();
   };
+
+  const handlePlanThisTrip = useCallback(() => {
+    const predictionContext = buildPlannerPredictionContext({
+      predictionResult,
+      submittedSnapshot,
+      predictionMeta,
+    });
+    if (!predictionContext) return;
+    setTransientPlannerPredictionContext(predictionContext);
+    navigate('/events/planning', { state: { predictionContext } });
+  }, [navigate, predictionResult, submittedSnapshot, predictionMeta]);
 
   const activeVersion = modelInfo?.model_version || healthData?.model_version || null;
   const activeModelName = modelInfo?.model_name || healthData?.model_name || 'CatBoost Regressor';
@@ -556,6 +575,7 @@ export default function FareEstimatorPage() {
             predictionMeta={predictionMeta}
             modelInfo={modelInfo}
             activeModelName={activeModelName}
+            onPlanTrip={handlePlanThisTrip}
           />
 
           <Card title="Model Information" subtitle="Live metadata from /api/fare/model-info">
