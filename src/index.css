@@ -2,39 +2,98 @@
 
 @layer base {
   :root {
-    --color-primary-navy: #0B1F3A;
-    --color-deep-navy: #07172B;
-    --color-electric-blue: #2675F5;
-    --color-sky-blue: #62B5F9;
-    --color-page-bg: #F4F7FB;
-    --color-card-bg: #FFFFFF;
-    --color-primary-text: #172B45;
-    --color-secondary-text: #718096;
-    --color-border: #E6ECF3;
-    --color-success: #16A36A;
-    --color-warning: #E9A23B;
-    --color-danger: #E05252;
+    /* Primary Brand Colors */
+    --sb-color-navy: #142B4A;
+    --sb-color-blue: #2563EB;
+    --sb-color-blue-hover: #1D4ED8;
+    --sb-color-light-blue: #EFF6FF;
+
+    /* Neutral Colors */
+    --sb-color-bg: #F6F8FC;
+    --sb-color-surface: #FFFFFF;
+    --sb-color-surface-subtle: #F8FAFC;
+    --sb-color-text-primary: #172033;
+    --sb-color-text-secondary: #64748B;
+    --sb-color-border: #E2E8F0;
+    --sb-color-border-strong: #CBD5E1;
+
+    /* Status Colors */
+    --sb-color-success: #16A34A;
+    --sb-color-success-bg: #F0FDF4;
+    --sb-color-warning: #D97706;
+    --sb-color-warning-bg: #FFFBEB;
+    --sb-color-error: #DC2626;
+    --sb-color-error-bg: #FEF2F2;
+    --sb-color-info: #2563EB;
+    --sb-color-info-bg: #EFF6FF;
+
+    /* Typography */
+    --sb-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --sb-text-xs: 0.75rem;
+    --sb-text-sm: 0.875rem;
+    --sb-text-base: 1rem;
+    --sb-text-lg: 1.125rem;
+    --sb-text-xl: 1.25rem;
+    --sb-text-2xl: 1.5rem;
+
+    /* Spacing Scale */
+    --sb-space-1: 0.25rem;
+    --sb-space-2: 0.5rem;
+    --sb-space-3: 0.75rem;
+    --sb-space-4: 1rem;
+    --sb-space-5: 1.25rem;
+    --sb-space-6: 1.5rem;
+    --sb-space-8: 2rem;
+
+    /* Border Radius Tokens */
+    --sb-radius-sm: 0.375rem;
+    --sb-radius-md: 0.5rem;
+    --sb-radius-lg: 0.75rem;
+    --sb-radius-xl: 1rem;
+    --sb-radius-full: 9999px;
+
+    /* Shadow Tokens */
+    --sb-shadow-xs: 0 1px 2px rgba(20, 43, 74, 0.04);
+    --sb-shadow-sm: 0 1px 3px rgba(20, 43, 74, 0.06), 0 1px 2px rgba(20, 43, 74, 0.04);
+    --sb-shadow-md: 0 4px 12px rgba(20, 43, 74, 0.08);
+    --sb-shadow-lg: 0 12px 28px rgba(20, 43, 74, 0.12);
   }
 }
 
 body {
-  background-color: var(--color-page-bg);
-  color: var(--color-primary-text);
-  font-family: 'Inter', sans-serif;
+  background-color: var(--sb-color-bg);
+  color: var(--sb-color-text-primary);
+  font-family: var(--sb-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom scrollbar for sleek aviation UI */
+/* Custom scrollbar for SKYBUDGET workspace */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F4F7FB;
+  background: var(--sb-color-bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: var(--sb-color-border-strong);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+  background: var(--sb-color-text-secondary);
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  .print-full-width {
+    padding-left: 0 !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
 }

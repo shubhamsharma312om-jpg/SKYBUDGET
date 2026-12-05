@@ -8,11 +8,12 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import MainLayout from './MainLayout';
 
 // Shubham's Module Exports
-import { 
-  DashboardPage, 
-  FareEstimatorPage, 
-  PriceCalendarPage, 
-  SystemAnalysisPage 
+import {
+  DashboardPage,
+  FareEstimatorPage,
+  PriceCalendarPage,
+  NotificationsPage,
+  SettingsPage,
 } from '../modules/shubham';
 
 // Pranay's Module Exports
@@ -63,8 +64,10 @@ export default function AppRouter() {
           <Route path="/analytics/expenditure" element={<ExpenditureAnalysisPage />} />
           <Route path="/reports" element={<ReportsPage />} />
 
-          {/* System Analysis */}
-          <Route path="/analysis" element={<SystemAnalysisPage />} />
+          {/* System & Notifications */}
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/analysis" element={<SettingsPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

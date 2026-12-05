@@ -3,97 +3,121 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import { Plane, ShieldCheck, User } from 'lucide-react';
-import { NAVIGATION_SECTIONS } from './navigation';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import Sidebar from './Sidebar';
+import TopNav from './TopNav';
+import { getRouteMetadata } from './navigation';
+import { checkCatBoostHealth } from '../services/predictionService';
+import { fetchSettings } from '../services/settingsService';
+import { Badge } from '../design-system';
 
 export default function MainLayout() {
+  const location = useLocation();
+  const routeMeta = getRouteMetadata(location.pathname);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [modelStatus, setModelStatus] = useState({
+    status: 'connecting',
+    label: 'Connecting to CatBoost...',
+  });
+
+  const refreshModelStatus = useCallback(async (force = false) => {
+    setModelStatus({
+      status: 'connecting',
+      label: 'Checking CatBoost connection...',
+    });
+
+    const health = await checkCatBoostHealth({ force });
+    if (health.connected && health.model_loaded) {
+      const versionSuffix = health.model_version ? ` v${health.model_version}` : '';
+      setModelStatus({
+        status: 'connected',
+        label: `${health.model_name || 'CatBoost Regressor'}${versionSuffix}`,
+      });
+    } else {
+      setModelStatus({
+        status: 'unavailable',
+        label: 'CatBoost Model Unavailable',
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshModelStatus(false);
+    fetchSettings().catch(() => undefined);
+  }, [refreshModelStatus]);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
   return (
-    <div className="min-h-screen bg-[#F4F7FB] flex text-[#172B45] font-['Inter',sans-serif]">
-      {/* Fixed Sidebar */}
-      <aside className="w-[250px] bg-[#07172B] text-white flex flex-col fixed inset-y-0 z-30 border-r border-[#0B1F3A]">
-        {/* App Logo & Header */}
-        <div className="h-[64px] px-6 flex items-center space-x-3 border-b border-white/10">
-          <div className="w-9 h-9 rounded-lg bg-[#2675F5] flex items-center justify-center text-white shadow-md">
-            <Plane className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="font-extrabold text-lg tracking-wider text-white">SKYBUDGET</span>
-            <span className="block text-[10px] text-[#62B5F9] font-medium tracking-wide">Intelligent Airfare & Events</span>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#F6F8FC] text-[#172033] flex overflow-x-hidden">
+      {/* Collapsible Desktop Sidebar + Mobile Drawer */}
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
-        {/* Navigation Links */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-          {NAVIGATION_SECTIONS.map((section, idx) => (
-            <div key={idx} className="space-y-1">
-              <h4 className="px-3 text-[10px] font-bold tracking-wider text-[#718096] uppercase mb-2">
-                {section.title}
-              </h4>
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.path}
-                    to={item.path}
-                    end={item.path === '/'}
-                    className={({ isActive }) =>
-                      `flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                        isActive
-                          ? 'bg-[#2675F5] text-white shadow-sm'
-                          : 'text-[#CBD5E1] hover:bg-white/5 hover:text-white'
-                      }`
-                    }
-                  >
-                    <Icon className="w-4 h-4 flex-shrink-0" />
-                    <span className="truncate">{item.name}</span>
-                  </NavLink>
-                );
-              })}
-            </div>
-          ))}
-        </div>
+      {/* Main Content Shell */}
+      <div
+        className={`flex-1 flex flex-col min-w-0 min-h-screen transition-all duration-200 print-full-width ${
+          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[250px]'
+        }`}
+      >
+        <TopNav
+          routeMeta={routeMeta}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          modelStatus={modelStatus}
+          onRecheckModel={() => refreshModelStatus(true)}
+        />
 
-        {/* Sidebar Footer */}
-        <div className="p-4 border-t border-white/10 bg-[#0B1F3A]/50">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-full bg-[#2675F5] text-white font-bold flex items-center justify-center text-xs">
-              SH
+        {/* Page Content Area */}
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Standard Shell Page Context Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-[#E2E8F0] no-print">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-[#172033] tracking-tight">
+                {routeMeta.title}
+              </h2>
+              {routeMeta.description && (
+                <p className="text-xs text-[#64748B] mt-0.5">{routeMeta.description}</p>
+              )}
             </div>
-            <div className="overflow-hidden">
-              <p className="text-xs font-semibold text-white truncate">Shubham Sharma</p>
-              <p className="text-[10px] text-[#62B5F9] truncate">Master Project Owner</p>
+            <div className="flex items-center gap-2 shrink-0">
+              <Badge variant="info" size="sm">
+                Domestic India · INR
+              </Badge>
+              <Badge
+                size="sm"
+                dot
+                variant={
+                  modelStatus.status === 'connected'
+                    ? 'success'
+                    : modelStatus.status === 'connecting'
+                    ? 'warning'
+                    : 'error'
+                }
+              >
+                {modelStatus.label}
+              </Badge>
             </div>
           </div>
-        </div>
-      </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 pl-[250px] flex flex-col min-w-0">
-        {/* Header */}
-        <header className="h-[64px] bg-white border-b border-[#E6ECF3] px-8 flex items-center justify-between sticky top-0 z-20">
-          <div className="flex items-center space-x-3">
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-[#2675F5]/10 text-[#2675F5]">
-              Domestic India Mode (INR)
-            </span>
-            <span className="text-xs text-[#718096] hidden sm:inline">
-              DEL, BOM, BLR, CCU, HYD, MAA Hubs
-            </span>
-          </div>
-
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-2 text-xs text-[#172B45] font-medium bg-[#F4F7FB] px-3 py-1.5 rounded-lg border border-[#E6ECF3]">
-              <ShieldCheck className="w-4 h-4 text-[#16A36A]" />
-              <span>Model: CatBoost Aviation v2.1</span>
-            </div>
-          </div>
-        </header>
-
-        {/* Page Content */}
-        <main className="flex-1 p-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
+
+        {/* Minimal Application Footer */}
+        <footer className="border-t border-[#E2E8F0] bg-[#FFFFFF] px-4 sm:px-6 lg:px-8 py-4 no-print">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-[#64748B]">
+            <span className="font-semibold text-[#142B4A] tracking-wide">SKYBUDGET</span>
+            <span>Intelligent Airfare &amp; Travel Management</span>
+          </div>
+        </footer>
       </div>
     </div>
   );

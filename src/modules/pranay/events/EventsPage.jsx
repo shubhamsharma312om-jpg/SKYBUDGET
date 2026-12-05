@@ -3,130 +3,741 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { Calendar, Plus, MapPin, Users, DollarSign } from 'lucide-react';
-import { Card, Button, Badge } from '../../../design-system';
-import { getEvents, saveEvent } from '../../../services/eventService';
-import { formatINR, formatDate } from '../../../shared/utilities/formatters';
-import { AIRPORTS } from '../../../shared/constants/airports';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Calendar,
+  Plus,
+  RefreshCw,
+  Eye,
+  Edit3,
+  Trash2,
+  ListFilter,
+  ArrowUpDown,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+} from 'lucide-react';
+import {
+  Card,
+  Button,
+  Badge,
+  Input,
+  Select,
+  DataTable,
+  Notification,
+  EmptyState,
+  SkeletonCard,
+  SkeletonTable,
+} from '../../../design-system';
+import { formatDate } from '../../../shared/utilities/formatters';
+import {
+  checkDatabaseHealth,
+  fetchEvents,
+  fetchPassengers,
+} from '../../../services/travelApiService';
+import EventMetricsSection from './components/EventMetricsSection';
+import EventCalendarView from './components/EventCalendarView';
+import EventFormModal from './components/EventFormModal';
+import EventDetailsModal from './components/EventDetailsModal';
+import EventDeleteModal from './components/EventDeleteModal';
+import {
+  EVENT_STATUS_OPTIONS,
+  EVENT_TYPE_OPTIONS,
+  getEventStatusVariant,
+  isUpcomingEvent,
+  normalizeDisplayStatus,
+} from './components/eventStatusUtils';
+
+const PAGE_SIZE = 8;
+
+const SORT_OPTIONS = [
+  { value: 'departure_date', label: 'Departure Date' },
+  { value: 'event_name', label: 'Event Name' },
+  { value: 'event_code', label: 'Event ID' },
+  { value: 'passenger_count', label: 'Passenger Count' },
+  { value: 'status', label: 'Status' },
+];
+
+const TRAVEL_TYPE_FILTER_OPTIONS = [
+  { value: '', label: 'All Travel Types' },
+  { value: 'INDIVIDUAL', label: 'Individual' },
+  { value: 'GROUP', label: 'Group' },
+];
+
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function EventsPage() {
-  const [events, setEvents] = useState(getEvents());
-  const [showModal, setShowModal] = useState(false);
-  const [name, setName] = useState('');
-  const [origin, setOrigin] = useState('DEL');
-  const [destination, setDestination] = useState('BOM');
-  const [date, setDate] = useState('2026-07-10');
-  const [travellersCount, setTravellersCount] = useState(25);
-  const [estimatedBudget, setEstimatedBudget] = useState(300000);
+  const [dbHealth, setDbHealth] = useState(null);
+  const [allEvents, setAllEvents] = useState([]);
+  const [directoryEvents, setDirectoryEvents] = useState([]);
+  const [passengers, setPassengers] = useState([]);
 
-  const handleCreateEvent = (e) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    const newEvent = saveEvent({
-      name,
-      location: `${destination} Hub`,
-      origin,
-      destination,
-      date,
-      travellersCount: Number(travellersCount),
-      estimatedBudget: Number(estimatedBudget),
-      status: 'Upcoming'
-    });
-    setEvents(getEvents());
-    setShowModal(false);
-    setName('');
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState(null);
+
+  // Active tab: 'directory' | 'calendar'
+  const [activeView, setActiveView] = useState('directory');
+
+  // Filter & Sort state
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [eventTypeFilter, setEventTypeFilter] = useState('');
+  const [travelTypeFilter, setTravelTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [departureDateFilter, setDepartureDateFilter] = useState('');
+  const [sortBy, setSortBy] = useState('departure_date');
+  const [sortDir, setSortDir] = useState('ASC');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Modals
+  const [formModalOpen, setFormModalOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(null);
+  const [detailsEvent, setDetailsEvent] = useState(null);
+  const [deleteTargetEvent, setDeleteTargetEvent] = useState(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  const filterParams = useMemo(
+    () => ({
+      search: debouncedSearch || undefined,
+      event_type: eventTypeFilter || undefined,
+      travel_type: travelTypeFilter || undefined,
+      status: statusFilter || undefined,
+      departure_date: departureDateFilter || undefined,
+      sort_by: sortBy,
+      sort_dir: sortDir,
+    }),
+    [
+      debouncedSearch,
+      eventTypeFilter,
+      travelTypeFilter,
+      statusFilter,
+      departureDateFilter,
+      sortBy,
+      sortDir,
+    ]
+  );
+
+  const hasActiveFilters = Boolean(
+    searchTerm.trim() ||
+      eventTypeFilter ||
+      travelTypeFilter ||
+      statusFilter ||
+      departureDateFilter
+  );
+
+  const loadAllData = useCallback(async () => {
+    setError('');
+    const health = await checkDatabaseHealth();
+    setDbHealth(health);
+
+    if (!health.connected) {
+      setAllEvents([]);
+      setDirectoryEvents([]);
+      setPassengers([]);
+      setInitialLoading(false);
+      return;
+    }
+
+    try {
+      const hasFilters = Boolean(
+        filterParams.search ||
+          filterParams.event_type ||
+          filterParams.travel_type ||
+          filterParams.status ||
+          filterParams.departure_date ||
+          filterParams.sort_by !== 'departure_date' ||
+          filterParams.sort_dir !== 'ASC'
+      );
+
+      if (hasFilters) {
+        const [allData, filteredData, passengersData] = await Promise.all([
+          fetchEvents(),
+          fetchEvents(filterParams),
+          fetchPassengers(),
+        ]);
+        setAllEvents(Array.isArray(allData) ? allData : []);
+        setDirectoryEvents(Array.isArray(filteredData) ? filteredData : []);
+        setPassengers(Array.isArray(passengersData) ? passengersData : []);
+      } else {
+        const [allData, passengersData] = await Promise.all([
+          fetchEvents(),
+          fetchPassengers(),
+        ]);
+        const list = Array.isArray(allData) ? allData : [];
+        setAllEvents(list);
+        setDirectoryEvents(list);
+        setPassengers(Array.isArray(passengersData) ? passengersData : []);
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to load events from TiDB.');
+    } finally {
+      setInitialLoading(false);
+    }
+  }, [filterParams]);
+
+  useEffect(() => {
+    loadAllData();
+  }, [loadAllData]);
+
+  // Reset pagination whenever filtered set changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, eventTypeFilter, travelTypeFilter, statusFilter, departureDateFilter, sortBy, sortDir]);
+
+  const handleManualRefresh = async () => {
+    setFiltering(true);
+    await loadAllData();
+    setFiltering(false);
   };
+
+  const handleClearFilters = () => {
+    setSearchTerm('');
+    setDebouncedSearch('');
+    setEventTypeFilter('');
+    setTravelTypeFilter('');
+    setStatusFilter('');
+    setDepartureDateFilter('');
+    setSortBy('departure_date');
+    setSortDir('ASC');
+    setCurrentPage(1);
+  };
+
+  // Compute 6 Dashboard KPIs strictly from real TiDB records
+  const eventStats = useMemo(() => {
+    const todayIso = getTodayIso();
+    let upcoming = 0;
+    let ongoing = 0;
+    let completed = 0;
+    let individual = 0;
+    let group = 0;
+
+    allEvents.forEach((evt) => {
+      const status = normalizeDisplayStatus(evt.status);
+      if (isUpcomingEvent(evt, todayIso)) upcoming += 1;
+      if (status === 'Ongoing') ongoing += 1;
+      if (status === 'Completed') completed += 1;
+      if (evt.travel_type === 'GROUP') {
+        group += 1;
+      } else {
+        individual += 1;
+      }
+    });
+
+    return {
+      total: allEvents.length,
+      upcoming,
+      ongoing,
+      completed,
+      individual,
+      group,
+    };
+  }, [allEvents]);
+
+  // Pagination calculation
+  const totalPages = Math.max(1, Math.ceil(directoryEvents.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedEvents = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return directoryEvents.slice(start, start + PAGE_SIZE);
+  }, [directoryEvents, safePage]);
+
+  const pageStartIdx = directoryEvents.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const pageEndIdx = Math.min(safePage * PAGE_SIZE, directoryEvents.length);
+
+  const handleOpenCreate = () => {
+    setEditingEvent(null);
+    setFormModalOpen(true);
+  };
+
+  const handleOpenEdit = (evt) => {
+    setEditingEvent(evt);
+    setFormModalOpen(true);
+  };
+
+  const handleEventSaved = async (_savedEvent, message) => {
+    setFeedback({ variant: 'success', title: 'Saved to TiDB', message });
+    await loadAllData();
+  };
+
+  const handleEventDeleted = async (_deletedEvent, message) => {
+    setFeedback({ variant: 'success', title: 'Event deleted', message });
+    await loadAllData();
+  };
+
+  const handleStatusUpdated = async (updatedEvent) => {
+    setFeedback({
+      variant: 'success',
+      title: 'Status updated',
+      message: `${updatedEvent.event_code} is now ${updatedEvent.status}.`,
+    });
+    await loadAllData();
+  };
+
+  const columns = useMemo(
+    () => [
+      {
+        key: 'event_code',
+        header: 'Event ID',
+        render: (row) => (
+          <span className="font-mono text-xs font-semibold text-[#2563EB] whitespace-nowrap">
+            {row.event_code}
+          </span>
+        ),
+      },
+      {
+        key: 'event_name',
+        header: 'Event Name',
+        render: (row) => (
+          <div className="min-w-[160px] max-w-[240px]">
+            <p className="font-semibold text-[#172033] truncate">{row.event_name}</p>
+            {row.organizer_name && (
+              <p className="text-xs text-[#64748B] truncate">Org: {row.organizer_name}</p>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'event_type',
+        header: 'Event Type',
+        render: (row) => (
+          <span className="text-xs font-medium text-[#172033] whitespace-nowrap">
+            {row.event_type}
+          </span>
+        ),
+      },
+      {
+        key: 'travel_type',
+        header: 'Travel Type',
+        render: (row) => (
+          <Badge variant={row.travel_type === 'GROUP' ? 'info' : 'navy'} size="sm">
+            {row.travel_type === 'GROUP' ? 'Group' : 'Individual'}
+          </Badge>
+        ),
+      },
+      {
+        key: 'source_city',
+        header: 'Source City',
+        render: (row) => <span className="text-xs text-[#172033]">{row.source_city}</span>,
+      },
+      {
+        key: 'destination_city',
+        header: 'Destination City',
+        render: (row) => <span className="text-xs text-[#172033]">{row.destination_city}</span>,
+      },
+      {
+        key: 'departure_date',
+        header: 'Departure Date',
+        render: (row) => (
+          <span className="text-xs font-medium text-[#172033] whitespace-nowrap">
+            {formatDate(row.departure_date)}
+          </span>
+        ),
+      },
+      {
+        key: 'return_date',
+        header: 'Return Date',
+        render: (row) => (
+          <span className="text-xs text-[#64748B] whitespace-nowrap">
+            {row.return_date ? formatDate(row.return_date) : 'One-way'}
+          </span>
+        ),
+      },
+      {
+        key: 'passenger_count',
+        header: 'Passengers',
+        align: 'center',
+        render: (row) => (
+          <span className="text-xs font-semibold text-[#172033] tabular-nums whitespace-nowrap">
+            {row.assigned_passengers_count ?? 0} / {row.passenger_count}
+          </span>
+        ),
+      },
+      {
+        key: 'status',
+        header: 'Status',
+        render: (row) => {
+          const displayStatus = normalizeDisplayStatus(row.status);
+          return (
+            <Badge variant={getEventStatusVariant(displayStatus)} size="sm" dot>
+              {displayStatus}
+            </Badge>
+          );
+        },
+      },
+      {
+        key: 'actions',
+        header: 'Actions',
+        align: 'right',
+        render: (row) => (
+          <div
+            className="inline-flex items-center justify-end gap-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={Eye}
+              aria-label={`View details for ${row.event_name}`}
+              onClick={() => setDetailsEvent(row)}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={Edit3}
+              aria-label={`Edit ${row.event_name}`}
+              onClick={() => handleOpenEdit(row)}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={Trash2}
+              aria-label={`Delete ${row.event_name}`}
+              onClick={() => setDeleteTargetEvent(row)}
+            />
+          </div>
+        ),
+      },
+    ],
+    []
+  );
 
   return (
     <div className="space-y-6">
-      <div className="bg-white p-6 rounded-xl border border-[#E6ECF3] flex items-center justify-between">
+      {/* Page Header */}
+      <div className="bg-[#FFFFFF] p-5 sm:p-6 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-[#172B45]">Events Directory (Pranay's Module)</h1>
-          <p className="text-sm text-[#718096]">Manage corporate event itineraries and domestic travel hubs.</p>
+          <h1 className="text-xl font-bold text-[#172033]">Event Management</h1>
+          <p className="text-sm text-[#64748B] mt-0.5">
+            Plan Individual and Group travel events, track event budgets, assign passengers, and manage travel schedules in TiDB.
+          </p>
         </div>
-        <Button variant="primary" onClick={() => setShowModal(true)} Icon={Plus}>Create Event</Button>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveView('directory')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                activeView === 'directory'
+                  ? 'bg-[#FFFFFF] text-[#142B4A] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#172033]'
+              }`}
+            >
+              Event Directory
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('calendar')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                activeView === 'calendar'
+                  ? 'bg-[#FFFFFF] text-[#142B4A] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#172033]'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+              Calendar View
+            </button>
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            icon={RefreshCw}
+            loading={filtering}
+            onClick={handleManualRefresh}
+          >
+            Refresh
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Plus}
+            disabled={!dbHealth?.connected}
+            onClick={handleOpenCreate}
+          >
+            Create Event
+          </Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {events.map((event) => (
-          <Card key={event.id} title={event.name} subtitle={event.location} action={
-            <Badge variant={event.status === 'Upcoming' ? 'info' : 'success'}>{event.status}</Badge>
-          }>
-            <div className="space-y-3 mt-4 text-sm">
-              <div className="flex items-center justify-between text-[#718096]">
-                <span>Travel Date:</span>
-                <span className="font-medium text-[#172B45]">{formatDate(event.date)}</span>
-              </div>
-              <div className="flex items-center justify-between text-[#718096]">
-                <span>Sector:</span>
-                <span className="font-medium text-[#172B45]">{event.origin} → {event.destination}</span>
-              </div>
-              <div className="flex items-center justify-between text-[#718096]">
-                <span>Travellers:</span>
-                <span className="font-medium text-[#172B45]">{event.travellersCount} pax</span>
-              </div>
-              <div className="flex items-center justify-between text-[#718096] pt-2 border-t border-[#E6ECF3]">
-                <span>Estimated Budget:</span>
-                <span className="font-bold text-[#172B45]">{formatINR(event.estimatedBudget)}</span>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+      {/* Health / Feedback Banners */}
+      {dbHealth && !dbHealth.connected && (
+        <Notification
+          variant="warning"
+          title="Database connection required"
+          message={
+            dbHealth.error ||
+            'SKYBUDGET backend could not connect to TiDB Cloud. Configure private credentials on the server to manage events.'
+          }
+        />
+      )}
 
-      {showModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
-            <h3 className="text-lg font-bold text-[#172B45]">Create New Corporate Event</h3>
-            <form onSubmit={handleCreateEvent} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-[#172B45] mb-1">Event Name</label>
-                <input 
-                  type="text" 
-                  value={name} 
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Annual Tech Summit"
-                  required
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-[#E6ECF3] bg-[#F4F7FB]"
+      {error && (
+        <Notification
+          variant="error"
+          title="Event operation error"
+          message={error}
+          onDismiss={() => setError('')}
+        />
+      )}
+
+      {feedback && (
+        <Notification
+          variant={feedback.variant}
+          title={feedback.title}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
+      {/* 6 KPI Summary Cards */}
+      {initialLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <SkeletonCard key={idx} />
+          ))}
+        </div>
+      ) : (
+        <EventMetricsSection stats={eventStats} />
+      )}
+
+      {/* Active View */}
+      {activeView === 'calendar' ? (
+        initialLoading ? (
+          <SkeletonCard />
+        ) : (
+          <EventCalendarView
+            events={hasActiveFilters ? directoryEvents : allEvents}
+            onSelectEvent={(evt) => setDetailsEvent(evt)}
+          />
+        )
+      ) : (
+        <Card
+          title="Event Directory"
+          subtitle="Click any event row to inspect itinerary, assigned passengers, and financial summary"
+          action={
+            hasActiveFilters || sortBy !== 'departure_date' || sortDir !== 'ASC' ? (
+              <Button variant="ghost" size="sm" icon={RotateCcw} onClick={handleClearFilters}>
+                Clear Filters
+              </Button>
+            ) : null
+          }
+        >
+          {/* Search, Filter & Sort Controls */}
+          <div className="mb-5 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <div className="sm:col-span-2">
+                <Input
+                  type="search"
+                  size="sm"
+                  icon={Search}
+                  label="Search Events"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search by event name or ID (EVT0001)..."
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#172B45] mb-1">Origin</label>
-                  <select value={origin} onChange={(e) => setOrigin(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-[#E6ECF3] bg-[#F4F7FB]">
-                    {AIRPORTS.map(a => <option key={a.code} value={a.code}>{a.code}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172B45] mb-1">Destination</label>
-                  <select value={destination} onChange={(e) => setDestination(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-[#E6ECF3] bg-[#F4F7FB]">
-                    {AIRPORTS.map(a => <option key={a.code} value={a.code}>{a.code}</option>)}
-                  </select>
-                </div>
+
+              <Select
+                size="sm"
+                label="Event Type"
+                value={eventTypeFilter}
+                onChange={(e) => setEventTypeFilter(e.target.value)}
+                options={[{ value: '', label: 'All Types' }, ...EVENT_TYPE_OPTIONS]}
+              />
+
+              <Select
+                size="sm"
+                label="Travel Type"
+                value={travelTypeFilter}
+                onChange={(e) => setTravelTypeFilter(e.target.value)}
+                options={TRAVEL_TYPE_FILTER_OPTIONS}
+              />
+
+              <Select
+                size="sm"
+                label="Status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                options={[{ value: '', label: 'All Statuses' }, ...EVENT_STATUS_OPTIONS]}
+              />
+
+              <Input
+                size="sm"
+                type="date"
+                label="Departure Date"
+                value={departureDateFilter}
+                onChange={(e) => setDepartureDateFilter(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2 text-xs text-[#64748B]">
+                <ListFilter className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
+                <span>
+                  Showing <strong className="text-[#172033]">{directoryEvents.length}</strong>{' '}
+                  {directoryEvents.length === 1 ? 'event' : 'events'}
+                  {hasActiveFilters ? ' matching active filters' : ' in TiDB'}
+                </span>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-[#172B45] mb-1">Event Date</label>
-                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-[#E6ECF3] bg-[#F4F7FB]" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#172B45] mb-1">Travellers Count</label>
-                  <input type="number" value={travellersCount} onChange={(e) => setTravellersCount(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-[#E6ECF3] bg-[#F4F7FB]" />
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-[#64748B] whitespace-nowrap">Sort by:</span>
+                <div className="w-40">
+                  <Select
+                    size="sm"
+                    aria-label="Sort events by"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    options={SORT_OPTIONS}
+                  />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172B45] mb-1">Est. Budget (INR)</label>
-                  <input type="number" value={estimatedBudget} onChange={(e) => setEstimatedBudget(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-[#E6ECF3] bg-[#F4F7FB]" />
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  icon={ArrowUpDown}
+                  onClick={() => setSortDir((d) => (d === 'ASC' ? 'DESC' : 'ASC'))}
+                >
+                  {sortDir === 'ASC' ? 'Asc' : 'Desc'}
+                </Button>
               </div>
-              <div className="flex justify-end space-x-3 pt-2">
-                <Button type="button" variant="secondary" onClick={() => setShowModal(false)}>Cancel</Button>
-                <Button type="submit" variant="primary">Save Event</Button>
-              </div>
-            </form>
+            </div>
           </div>
-        </div>
+
+          {/* Data Table */}
+          {initialLoading ? (
+            <SkeletonTable rows={5} cols={6} />
+          ) : (
+            <>
+              <DataTable
+                columns={columns}
+                data={paginatedEvents}
+                keyField="id"
+                onRowClick={(row) => setDetailsEvent(row)}
+                emptyState={
+                  <EmptyState
+                    icon={Calendar}
+                    title={
+                      hasActiveFilters
+                        ? 'No events match your filters'
+                        : 'No travel events found'
+                    }
+                    description={
+                      hasActiveFilters
+                        ? 'Adjust your search query or clear active filters to see all scheduled events.'
+                        : dbHealth?.connected
+                        ? 'Create your first Individual or Group travel event to begin organizing passengers and travel budgets.'
+                        : 'Connect to TiDB Cloud to view and create travel events.'
+                    }
+                    actionLabel={
+                      hasActiveFilters
+                        ? 'Clear Filters'
+                        : dbHealth?.connected
+                        ? 'Create Event'
+                        : undefined
+                    }
+                    onAction={
+                      hasActiveFilters
+                        ? handleClearFilters
+                        : dbHealth?.connected
+                        ? handleOpenCreate
+                        : undefined
+                    }
+                  />
+                }
+              />
+
+              {/* Pagination Controls */}
+              {directoryEvents.length > PAGE_SIZE && (
+                <div className="mt-4 pt-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#64748B]">
+                  <span>
+                    Displaying <strong className="text-[#172033]">{pageStartIdx}</strong>–
+                    <strong className="text-[#172033]">{pageEndIdx}</strong> of{' '}
+                    <strong className="text-[#172033]">{directoryEvents.length}</strong> events
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={ChevronLeft}
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span className="px-2 font-semibold text-[#172033] tabular-nums">
+                      Page {safePage} of {totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={ChevronRight}
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </Card>
       )}
+
+      {/* Create / Edit Event Modal */}
+      <EventFormModal
+        isOpen={formModalOpen}
+        onClose={() => {
+          setFormModalOpen(false);
+          setEditingEvent(null);
+        }}
+        initialEvent={editingEvent}
+        passengers={passengers}
+        onSaved={handleEventSaved}
+        onPassengersChanged={loadAllData}
+      />
+
+      {/* Event Details & Financial Summary Modal */}
+      <EventDetailsModal
+        isOpen={Boolean(detailsEvent)}
+        onClose={() => setDetailsEvent(null)}
+        event={detailsEvent}
+        onEdit={(evt) => handleOpenEdit(evt)}
+        onDelete={(evt) => setDeleteTargetEvent(evt)}
+        onStatusUpdated={handleStatusUpdated}
+      />
+
+      {/* Event Safe Deletion Modal */}
+      <EventDeleteModal
+        isOpen={Boolean(deleteTargetEvent)}
+        onClose={() => setDeleteTargetEvent(null)}
+        event={deleteTargetEvent}
+        onDeleted={handleEventDeleted}
+        onDependenciesUpdated={loadAllData}
+      />
     </div>
   );
 }

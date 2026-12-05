@@ -3,44 +3,256 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { 
-  LayoutDashboard, Calendar, Users, Calculator, 
-  CalendarDays, DollarSign, BarChart3, FileText, Cpu 
+import {
+  LayoutDashboard,
+  Calendar,
+  Users,
+  Calculator,
+  CalendarDays,
+  Wallet,
+  BarChart3,
+  FileText,
+  Bell,
+  Settings,
 } from 'lucide-react';
 
 export const NAVIGATION_SECTIONS = [
   {
     title: 'OVERVIEW',
     items: [
-      { name: 'Dashboard', path: '/', icon: LayoutDashboard, owner: 'Shubham' }
-    ]
+      {
+        name: 'Dashboard',
+        path: '/',
+        icon: LayoutDashboard,
+        description: 'Executive overview of corporate event travel and domestic airfare estimates.',
+        owner: 'Shubham',
+      },
+    ],
   },
   {
-    title: 'EVENT OPERATIONS',
+    title: 'TRAVEL OPERATIONS',
     items: [
-      { name: 'Events', path: '/events', icon: Calendar, owner: 'Pranay' },
-      { name: 'Travellers', path: '/travellers', icon: Users, owner: 'Sai' }
-    ]
+      {
+        name: 'Events',
+        path: '/events',
+        icon: Calendar,
+        description: 'Manage corporate events, domestic hubs, and scheduled travel dates.',
+        owner: 'Pranay',
+      },
+      {
+        name: 'Travellers',
+        path: '/travellers',
+        icon: Users,
+        description: 'Coordinate traveller directories, manifests, and flight assignments.',
+        owner: 'Sai',
+      },
+    ],
   },
   {
-    title: 'AIRFARE INTELLIGENCE',
+    title: 'FARE INTELLIGENCE',
     items: [
-      { name: 'AI Fare Estimator', path: '/fare-estimator', icon: Calculator, owner: 'Shubham' },
-      { name: 'Price Calendar', path: '/price-calendar', icon: CalendarDays, owner: 'Shubham' }
-    ]
+      {
+        name: 'AI Fare Estimator',
+        path: '/fare-estimator',
+        icon: Calculator,
+        description: 'Predict domestic Indian airfare using the deployed CatBoost Regressor model.',
+        owner: 'Shubham',
+      },
+      {
+        name: 'Fare Calendar',
+        path: '/price-calendar',
+        icon: CalendarDays,
+        description: 'Compare day-by-day domestic flight fare trends across Indian hubs.',
+        owner: 'Shubham',
+      },
+    ],
   },
   {
     title: 'FINANCIAL MANAGEMENT',
     items: [
-      { name: 'Budget Management', path: '/budget', icon: DollarSign, owner: 'Vishwa' },
-      { name: 'Analytics', path: '/analytics', icon: BarChart3, owner: 'Vishwa' },
-      { name: 'Reports', path: '/reports', icon: FileText, owner: 'Vishwa' }
-    ]
+      {
+        name: 'Budgets',
+        path: '/budget',
+        icon: Wallet,
+        description: 'Monitor corporate travel budgets, allocations, and balances in INR.',
+        owner: 'Vishwa',
+      },
+      {
+        name: 'Financial Analytics',
+        path: '/analytics',
+        icon: BarChart3,
+        description: 'Analyze airfare cost drivers and spending efficiency across routes.',
+        owner: 'Vishwa',
+      },
+    ],
+  },
+  {
+    title: 'REPORTING',
+    items: [
+      {
+        name: 'Reports',
+        path: '/reports',
+        icon: FileText,
+        description: 'Generate and export structured expenditure reports.',
+        owner: 'Vishwa',
+      },
+    ],
   },
   {
     title: 'SYSTEM',
     items: [
-      { name: 'System Analysis', path: '/analysis', icon: Cpu, owner: 'Shubham' }
-    ]
-  }
+      {
+        name: 'Notifications',
+        path: '/notifications',
+        icon: Bell,
+        description: 'Operational event reminders, budget threshold alerts, and expense updates.',
+        owner: 'Shubham',
+      },
+      {
+        name: 'Settings',
+        path: '/settings',
+        icon: Settings,
+        description: 'General defaults, travel preferences, notification rules, and system diagnostics.',
+        owner: 'Shubham',
+      },
+    ],
+  },
 ];
+
+export const ROUTE_METADATA = {
+  '/': {
+    title: 'Dashboard',
+    section: 'Overview',
+    description: 'Executive overview of corporate event travel and domestic airfare estimates.',
+    breadcrumbs: [{ label: 'Overview' }, { label: 'Dashboard', path: '/' }],
+  },
+  '/events': {
+    title: 'Events',
+    section: 'Travel Operations',
+    description: 'Manage corporate events, domestic hubs, and scheduled travel dates.',
+    breadcrumbs: [{ label: 'Travel Operations' }, { label: 'Events', path: '/events' }],
+  },
+  '/events/workspace': {
+    title: 'Event Workspace',
+    section: 'Travel Operations',
+    description: 'Active event coordination and live travel workspace.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Events', path: '/events' },
+      { label: 'Workspace', path: '/events/workspace' },
+    ],
+  },
+  '/events/planning': {
+    title: 'Event Planning',
+    section: 'Travel Operations',
+    description: 'Strategic event scheduling and activity timelines.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Events', path: '/events' },
+      { label: 'Planning', path: '/events/planning' },
+    ],
+  },
+  '/travellers': {
+    title: 'Travellers',
+    section: 'Travel Operations',
+    description: 'Coordinate traveller directories, manifests, and flight assignments.',
+    breadcrumbs: [{ label: 'Travel Operations' }, { label: 'Travellers', path: '/travellers' }],
+  },
+  '/travellers/manifest': {
+    title: 'Traveller Manifest',
+    section: 'Travel Operations',
+    description: 'Consolidated event-wise passenger manifests.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Travellers', path: '/travellers' },
+      { label: 'Manifest', path: '/travellers/manifest' },
+    ],
+  },
+  '/travellers/assignments': {
+    title: 'Travel Assignments',
+    section: 'Travel Operations',
+    description: 'Assign flights and itineraries to event attendees.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Travellers', path: '/travellers' },
+      { label: 'Assignments', path: '/travellers/assignments' },
+    ],
+  },
+  '/fare-estimator': {
+    title: 'AI Fare Estimator',
+    section: 'Fare Intelligence',
+    description: 'Predict domestic Indian airfare using the deployed CatBoost Regressor model.',
+    breadcrumbs: [
+      { label: 'Fare Intelligence' },
+      { label: 'AI Fare Estimator', path: '/fare-estimator' },
+    ],
+  },
+  '/price-calendar': {
+    title: 'Fare Calendar',
+    section: 'Fare Intelligence',
+    description: 'Compare day-by-day domestic flight fare trends across Indian hubs.',
+    breadcrumbs: [
+      { label: 'Fare Intelligence' },
+      { label: 'Fare Calendar', path: '/price-calendar' },
+    ],
+  },
+  '/budget': {
+    title: 'Budgets',
+    section: 'Financial Management',
+    description: 'Monitor corporate travel budgets, allocations, and balances in INR.',
+    breadcrumbs: [{ label: 'Financial Management' }, { label: 'Budgets', path: '/budget' }],
+  },
+  '/analytics': {
+    title: 'Financial Analytics',
+    section: 'Financial Management',
+    description: 'Analyze airfare cost drivers and spending efficiency across routes.',
+    breadcrumbs: [
+      { label: 'Financial Management' },
+      { label: 'Financial Analytics', path: '/analytics' },
+    ],
+  },
+  '/analytics/expenditure': {
+    title: 'Expenditure Analysis',
+    section: 'Financial Management',
+    description: 'Detailed audit of travel expenditure by route, airline, and department.',
+    breadcrumbs: [
+      { label: 'Financial Management' },
+      { label: 'Financial Analytics', path: '/analytics' },
+      { label: 'Expenditure', path: '/analytics/expenditure' },
+    ],
+  },
+  '/reports': {
+    title: 'Reports',
+    section: 'Reporting',
+    description: 'Generate and export structured expenditure reports.',
+    breadcrumbs: [{ label: 'Reporting' }, { label: 'Reports', path: '/reports' }],
+  },
+  '/notifications': {
+    title: 'Notifications Centre',
+    section: 'System',
+    description: 'Operational event reminders, budget threshold alerts, and expense updates.',
+    breadcrumbs: [{ label: 'System' }, { label: 'Notifications', path: '/notifications' }],
+  },
+  '/settings': {
+    title: 'Settings',
+    section: 'System',
+    description: 'General defaults, travel preferences, notification rules, and system diagnostics.',
+    breadcrumbs: [{ label: 'System' }, { label: 'Settings', path: '/settings' }],
+  },
+  '/analysis': {
+    title: 'Settings',
+    section: 'System',
+    description: 'General defaults, travel preferences, notification rules, and system diagnostics.',
+    breadcrumbs: [{ label: 'System' }, { label: 'Settings', path: '/settings' }],
+  },
+};
+
+export function getRouteMetadata(pathname) {
+  if (ROUTE_METADATA[pathname]) {
+    return ROUTE_METADATA[pathname];
+  }
+  const matchedPrefix = Object.keys(ROUTE_METADATA)
+    .filter((key) => key !== '/' && pathname.startsWith(key))
+    .sort((a, b) => b.length - a.length)[0];
+  return matchedPrefix ? ROUTE_METADATA[matchedPrefix] : ROUTE_METADATA['/'];
+}

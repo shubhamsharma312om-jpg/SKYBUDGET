@@ -4,6 +4,34 @@
  */
 
 import React from 'react';
+import { Loader2 } from 'lucide-react';
+
+const VARIANT_CLASSES = {
+  primary:
+    'bg-[#2563EB] hover:bg-[#1D4ED8] active:bg-[#1E40AF] text-white border border-transparent focus-visible:ring-[#2563EB]',
+  secondary:
+    'bg-[#142B4A] hover:bg-[#0F223B] text-white border border-transparent focus-visible:ring-[#142B4A]',
+  outline:
+    'bg-[#FFFFFF] hover:bg-[#F6F8FC] text-[#172033] border border-[#E2E8F0] hover:border-[#CBD5E1] focus-visible:ring-[#2563EB]',
+  ghost:
+    'bg-transparent hover:bg-[#EFF6FF] text-[#172033] hover:text-[#2563EB] border border-transparent focus-visible:ring-[#2563EB]',
+  danger:
+    'bg-[#DC2626] hover:bg-[#B91C1C] text-white border border-transparent focus-visible:ring-[#DC2626]',
+  success:
+    'bg-[#16A34A] hover:bg-[#15803D] text-white border border-transparent focus-visible:ring-[#16A34A]',
+};
+
+const SIZE_CLASSES = {
+  sm: 'text-xs px-3 py-1.5 gap-1.5 rounded-lg',
+  md: 'text-sm px-4 py-2 gap-2 rounded-lg',
+  lg: 'text-sm px-5 py-2.5 gap-2 rounded-xl',
+};
+
+const ICON_SIZE_CLASSES = {
+  sm: 'w-3.5 h-3.5',
+  md: 'w-4 h-4',
+  lg: 'w-4 h-4',
+};
 
 export default function Button({
   children,
@@ -12,34 +40,38 @@ export default function Button({
   onClick,
   type = 'button',
   disabled = false,
+  loading = false,
+  fullWidth = false,
   className = '',
-  icon: Icon
+  icon,
+  Icon,
+  iconRight: IconRight,
+  ...rest
 }) {
-  let baseStyles = 'inline-flex items-center justify-center font-medium transition-colors rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-55 disabled:cursor-not-allowed';
-  
-  let variantStyles = {
-    primary: 'bg-[#2675F5] hover:bg-[#1d61d1] text-white focus:ring-[#2675F5]',
-    secondary: 'bg-[#E6ECF3] hover:bg-[#d8e2ee] text-[#172B45] focus:ring-[#CBD5E1]',
-    outline: 'border border-[#E6ECF3] bg-white hover:bg-[#F4F7FB] text-[#172B45] focus:ring-[#2675F5]',
-    danger: 'bg-[#E05252] hover:bg-[#c94444] text-white focus:ring-[#E05252]',
-    success: 'bg-[#16A36A] hover:bg-[#138e5c] text-white focus:ring-[#16A36A]'
-  };
-
-  let sizeStyles = {
-    sm: 'text-xs px-3 py-1.5 gap-1.5',
-    md: 'text-sm px-4 py-2 gap-2',
-    lg: 'text-base px-5 py-2.5 gap-2.5'
-  };
+  const LeftIcon = icon || Icon;
+  const isDisabled = disabled || loading;
+  const variantClass = VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary;
+  const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md;
+  const iconClass = ICON_SIZE_CLASSES[size] || ICON_SIZE_CLASSES.md;
 
   return (
     <button
       type={type}
       onClick={onClick}
-      disabled={disabled}
-      className={`${baseStyles} ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+      disabled={isDisabled}
+      aria-busy={loading || undefined}
+      className={`inline-flex items-center justify-center font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none select-none cursor-pointer ${variantClass} ${sizeClass} ${fullWidth ? 'w-full' : ''} ${className}`}
+      {...rest}
     >
-      {Icon && <Icon className={size === 'sm' ? 'w-3.5 h-3.5' : size === 'lg' ? 'w-5 h-5' : 'w-4 h-4'} />}
-      {children}
+      {loading ? (
+        <Loader2 className={`${iconClass} animate-spin shrink-0`} aria-hidden="true" />
+      ) : (
+        LeftIcon && <LeftIcon className={`${iconClass} shrink-0`} aria-hidden="true" />
+      )}
+      {children && <span>{children}</span>}
+      {!loading && IconRight && (
+        <IconRight className={`${iconClass} shrink-0`} aria-hidden="true" />
+      )}
     </button>
   );
 }

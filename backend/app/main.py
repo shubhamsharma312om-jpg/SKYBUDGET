@@ -3,94 +3,296 @@
 SPDX-License-Identifier: Apache-2.0
 """
 
-from fastapi import FastAPI, HTTPException, status
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-import requests
+from datetime import datetime, timezone
 import os
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.api.analytics import router as analytics_router
+from app.api.budgets import router as budgets_router
+from app.api.database import router as database_router
+from app.api.events import router as events_router
+from app.api.expenses import router as expenses_router
+from app.api.fare import router as fare_router
+from app.api.notifications import router as notifications_router
+from app.api.passengers import router as passengers_router
+from app.api.settings import router as settings_router
+from app.core.config import get_allowed_origins
+from app.db.session import check_database_health, get_session_factory
+from app.services.catboost_service import get_prediction_history
+from app.services.settings_notifications_service import _format_inr
+from app.services.travel_service import (
+    list_budgets,
+    list_events,
+    list_expenses,
+    list_passengers,
+)
 
 app = FastAPI(
     title="SKYBUDGET FastAPI Backend",
-    description="Intelligent Airfare Estimation & Event Travel Management API powered by CatBoost",
-    version="2.0.0"
+    description="Intelligent Airfare Estimation & Event Travel Management API powered by CatBoost 7000 and TiDB Cloud",
+    version="2.2.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=get_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept", "Authorization"],
 )
 
-CATBOOST_API_BASE_URL = os.getenv("CATBOOST_ML_API_BASE_URL", "https://air-fare-predictor-catboost-7000.onrender.com")
 
-class CatBoostPredictionRequest(BaseModel):
-    airline: str = Field(..., description="e.g. Vistara, Air_India, Indigo")
-    flight: str = Field(..., description="e.g. UK-955")
-    source_city: str = Field(..., description="e.g. Delhi, Mumbai")
-    departure_time: str = Field(..., description="e.g. Morning, Evening")
-    stops: str = Field(..., description="zero, one, two_or_more")
-    arrival_time: str = Field(..., description="e.g. Night, Afternoon")
-    destination_city: str = Field(..., description="e.g. Bangalore, Hyderabad")
-    class_type: str = Field(..., alias="class", description="Economy or Business")
-    duration: float = Field(..., description="Flight duration in hours")
-    days_left: int = Field(..., description="Days remaining before departure")
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException):
+    detail = exc.detail if isinstance(exc.detail, str) else "Request failed."
+    payload = {"error": detail, "detail": exc.detail}
+    return JSONResponse(status_code=exc.status_code, content=payload)
 
-    class Config:
-        populate_by_name = True
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    messages = []
+    for err in exc.errors():
+        loc = " -> ".join(str(part) for part in err.get("loc", []) if part != "body")
+        msg = err.get("msg", "Invalid value")
+        messages.append(f"{loc}: {msg}" if loc else msg)
+    combined = "; ".join(messages) if messages else "Input validation failed."
+    return JSONResponse(
+        status_code=422,
+        content={"error": combined, "detail": jsonable_encoder(exc.errors())},
+    )
+
+
+app.include_router(fare_router)
+app.include_router(database_router)
+app.include_router(passengers_router)
+app.include_router(events_router)
+app.include_router(budgets_router)
+app.include_router(expenses_router)
+app.include_router(notifications_router)
+app.include_router(settings_router)
+app.include_router(analytics_router)
+
 
 @app.get("/")
 def read_root():
     return {
-        "app": "SKYBUDGET API with CatBoost",
-        "status": "healthy",
-        "catboostApiUrl": CATBOOST_API_BASE_URL
+        "app": "SKYBUDGET FastAPI Backend",
+        "backend_status": "ok",
+        "model_provider": "CatBoost",
     }
 
+
 @app.get("/health")
-def health_check():
-    return {"status": "ok", "backend": "active"}
+def backend_health():
+    return {"backend_status": "ok"}
 
-@app.get("/api/fare/health")
-def fare_health():
-    try:
-        resp = requests.get(f"{CATBOOST_API_BASE_URL}/health", timeout=10)
-        if resp.status_code == 200:
-            return {"status": "connected", "upstream": resp.json()}
-        else:
-            return {"status": "degraded", "statusCode": resp.status_code}
-    except Exception as e:
-        return {"status": "unavailable", "error": str(e)}
 
-@app.get("/api/fare/model-info")
-def fare_model_info():
+@app.get("/api/health")
+def api_health():
+    raw_port = os.getenv("FASTAPI_PORT") or os.getenv("PORT") or "8000"
     try:
-        resp = requests.get(f"{CATBOOST_API_BASE_URL}/model-info", timeout=10)
-        if resp.status_code == 200:
-            return resp.json()
-        else:
-            raise HTTPException(status_code=resp.status_code, detail="Failed to fetch model info from CatBoost upstream")
-    except requests.Timeout:
-        raise HTTPException(status_code=504, detail="CatBoost model upstream timed out (Render cold start)")
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"CatBoost model upstream unavailable: {str(e)}")
+        port_num = int(raw_port)
+    except ValueError:
+        port_num = 8000
+    return {
+        "status": "ok",
+        "connected": True,
+        "service": "SKYBUDGET FastAPI Backend",
+        "runtime": "python-fastapi",
+        "port": port_num,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
 
-@app.post("/api/fare/predict")
-def fare_predict(payload: CatBoostPredictionRequest):
-    # Prepare payload for CatBoost upstream API (supporting both 'class' and 'class_type')
-    req_dict = payload.model_dump(by_alias=True)
+
+@app.get("/api/dashboard/summary")
+def dashboard_summary():
+    history = get_prediction_history()
+    predictions = history["predictions"]
+    prediction_activities = [
+        {
+            "id": f"ACT-{item['id']}",
+            "type": "fare_prediction",
+            "title": f"CatBoost fare predicted: {item['source_city']} to {item['destination_city']} ({item['flight']})",
+            "detail": f"{item['airline']} · {item['class']} · ₹{item['predicted_price']:.2f}",
+            "timestamp": item["createdAt"],
+        }
+        for item in predictions[:10]
+    ]
+
+    status_code, db_health = check_database_health()
+    factory = get_session_factory()
+    if status_code != 200 or not db_health.get("connected") or factory is None:
+        return {
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "databaseConnected": False,
+            "databaseMessage": db_health.get("error")
+            or "Operational database for Events, Travellers, Budgets, and Expenses is not yet connected.",
+            "events": [],
+            "travellers": [],
+            "budgets": [],
+            "expenses": [],
+            "predictions": predictions,
+            "activities": prediction_activities,
+        }
+
+    db = factory()
     try:
-        resp = requests.post(
-            f"{CATBOOST_API_BASE_URL}/predict",
-            json=req_dict,
-            timeout=20
+        db_events = list_events(db)
+        db_passengers = list_passengers(db)
+        db_budgets = list_budgets(db)
+        db_expenses = list_expenses(db)
+
+        events_payload = [
+            {
+                "id": evt["id"],
+                "eventCode": evt["event_code"],
+                "name": evt["event_name"],
+                "eventType": evt["event_type"],
+                "travelType": evt["travel_type"],
+                "sourceCity": evt["source_city"],
+                "destinationCity": evt["destination_city"],
+                "destination": evt["destination_city"],
+                "location": f"{evt['source_city']} → {evt['destination_city']}",
+                "departureDate": evt["departure_date"],
+                "returnDate": evt["return_date"],
+                "travellersCount": (
+                    evt["assigned_passengers_count"]
+                    if int(evt.get("assigned_passengers_count") or 0) > 0
+                    else int(evt.get("passenger_count") or 0)
+                ),
+                "status": evt["status"],
+                "createdAt": evt.get("created_at"),
+            }
+            for evt in db_events
+        ]
+
+        travellers_payload = [
+            {
+                "id": p["id"],
+                "passengerCode": p["passenger_code"],
+                "name": p["full_name"],
+                "email": p.get("email"),
+                "status": "Active",
+                "createdAt": p.get("created_at"),
+            }
+            for p in db_passengers
+        ]
+
+        budgets_payload = [
+            {
+                "id": b["id"],
+                "name": b["budget_name"],
+                "budgetType": b["budget_type"],
+                "eventId": b.get("event_id"),
+                "passengerId": b.get("passenger_id"),
+                "amount": float(b["allocated_amount"]),
+                "currency": b.get("currency") or "INR",
+                "createdAt": b.get("created_at"),
+            }
+            for b in db_budgets
+        ]
+
+        expenses_payload = [
+            {
+                "id": e["id"],
+                "budgetId": e.get("budget_id"),
+                "eventId": e.get("event_id"),
+                "passengerId": e.get("passenger_id"),
+                "category": e["category"],
+                "description": e["description"],
+                "amount": float(e["amount"]),
+                "date": e["expense_date"],
+                "createdAt": e.get("created_at"),
+            }
+            for e in db_expenses
+        ]
+
+        recent_events = sorted(
+            db_events,
+            key=lambda item: str(item.get("created_at") or ""),
+            reverse=True,
         )
-        if resp.status_code == 200:
-            return resp.json()
-        else:
-            raise HTTPException(status_code=resp.status_code, detail=f"CatBoost API error: {resp.text}")
-    except requests.Timeout:
-        raise HTTPException(status_code=504, detail="CatBoost prediction request timed out. The model service may be waking up from cold start.")
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Unable to connect to CatBoost model service: {str(e)}")
+
+        db_activities = (
+            [
+                {
+                    "id": f"EVT-ACT-{evt['id']}",
+                    "type": "event",
+                    "title": f"{'Group' if evt['travel_type'] == 'GROUP' else 'Individual'} event {evt['event_code']}: {evt['event_name']}",
+                    "detail": f"{evt['source_city']} → {evt['destination_city']} · {evt['status']}",
+                    "timestamp": evt.get("created_at") or "",
+                }
+                for evt in recent_events[:5]
+            ]
+            + [
+                {
+                    "id": f"PAX-ACT-{p['id']}",
+                    "type": "passenger",
+                    "title": f"Passenger registered ({p['passenger_code']}): {p['full_name']}",
+                    "detail": " · ".join(
+                        [v for v in [p.get("preferred_airline"), p.get("preferred_class")] if v]
+                    )
+                    or "Registered in directory",
+                    "timestamp": p.get("created_at") or "",
+                }
+                for p in db_passengers[:4]
+            ]
+            + [
+                {
+                    "id": f"BDG-ACT-{b['id']}",
+                    "type": "budget",
+                    "title": f"{'Event' if b['budget_type'] == 'EVENT' else 'Individual'} budget created: {b['budget_name']}",
+                    "detail": f"₹{_format_inr(b['allocated_amount'])}",
+                    "timestamp": b.get("created_at") or "",
+                }
+                for b in db_budgets[:4]
+            ]
+            + [
+                {
+                    "id": f"EXP-ACT-{exp['id']}",
+                    "type": "expense",
+                    "title": f"Expense recorded ({exp['category']}): {exp['description']}",
+                    "detail": f"₹{_format_inr(exp['amount'])}",
+                    "timestamp": exp.get("created_at") or "",
+                }
+                for exp in db_expenses[:5]
+            ]
+        )
+
+        combined_activities = sorted(
+            db_activities + prediction_activities,
+            key=lambda item: str(item.get("timestamp") or ""),
+            reverse=True,
+        )[:12]
+
+        return {
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "databaseConnected": True,
+            "databaseMessage": f"Connected to TiDB database '{db_health.get('database')}'.",
+            "events": events_payload,
+            "travellers": travellers_payload,
+            "budgets": budgets_payload,
+            "expenses": expenses_payload,
+            "predictions": predictions,
+            "activities": combined_activities,
+        }
+    except SQLAlchemyError:
+        return {
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "databaseConnected": False,
+            "databaseMessage": "Database query failed while aggregating dashboard summary.",
+            "events": [],
+            "travellers": [],
+            "budgets": [],
+            "expenses": [],
+            "predictions": predictions,
+            "activities": prediction_activities,
+        }
+    finally:
+        db.close()
