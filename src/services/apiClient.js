@@ -4,7 +4,15 @@
  */
 
 function resolveApiBaseUrl() {
-  const raw = (import.meta?.env?.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  const candidates = [
+    import.meta?.env?.VITE_API_BASE_URL,
+    import.meta?.env?.VITE_API_URL,
+  ];
+  const raw = candidates
+    .find((val) => typeof val === 'string' && val.trim().length > 0)
+    ?.trim()
+    .replace(/\/+$/, '');
+
   if (!raw) return '';
 
   try {
@@ -26,15 +34,23 @@ function resolveApiBaseUrl() {
     if (isLocalTarget && !isBrowserLocal) {
       return '';
     }
-    return raw;
+    // Prevent /api/api/... duplication because all service endpoints already start with /api/
+    return raw.replace(/\/api$/i, '');
   } catch {
-    // Ignore invalid non-URL placeholders (e.g. "CATBOOST_ML_API_BASE_URL") and use same-origin proxy
+    // Ignore invalid non-URL placeholders and fall back to same-origin proxy
     return '';
   }
 }
 
-const API_BASE_URL = resolveApiBaseUrl();
+export const API_BASE_URL = resolveApiBaseUrl();
 const DEFAULT_TIMEOUT_MS = 48000;
+
+function buildApiUrl(endpoint) {
+  const path = String(endpoint || '').startsWith('/')
+    ? String(endpoint)
+    : `/${String(endpoint || '')}`;
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+}
 
 function formatHttpErrorMessage(status, serverMessage) {
   if (serverMessage) {
@@ -74,7 +90,7 @@ export async function apiClient(endpoint, options = {}) {
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const response = await fetch(buildApiUrl(endpoint), {
       ...fetchOptions,
       headers,
       signal: controller.signal,
