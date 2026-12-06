@@ -16,6 +16,7 @@ from app.core.config import TiDBSettings, get_tidb_settings
 _engine: Engine | None = None
 _engine_key: str = ""
 _session_factory: sessionmaker[Session] | None = None
+_ssl_context_cache: dict[str, ssl.SSLContext] = {}
 
 
 def build_sqlalchemy_url(settings: TiDBSettings, include_database: bool = True) -> URL:
@@ -31,12 +32,16 @@ def build_sqlalchemy_url(settings: TiDBSettings, include_database: bool = True) 
 
 
 def build_ssl_connect_args(settings: TiDBSettings) -> dict:
-    if settings.ssl_ca:
-        ctx = ssl.create_default_context(cafile=settings.ssl_ca)
-    else:
-        ctx = ssl.create_default_context()
-    ctx.check_hostname = True
-    ctx.verify_mode = ssl.CERT_REQUIRED
+    ca_key = settings.ssl_ca or "__default__"
+    ctx = _ssl_context_cache.get(ca_key)
+    if ctx is None:
+        if settings.ssl_ca:
+            ctx = ssl.create_default_context(cafile=settings.ssl_ca)
+        else:
+            ctx = ssl.create_default_context()
+        ctx.check_hostname = True
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        _ssl_context_cache[ca_key] = ctx
     return {"ssl": ctx}
 
 
@@ -77,9 +82,10 @@ def get_engine() -> Engine | None:
             build_sqlalchemy_url(cfg, include_database=True),
             connect_args=build_ssl_connect_args(cfg),
             pool_pre_ping=True,
-            pool_recycle=300,
-            pool_size=5,
-            max_overflow=10,
+            pool_recycle=280,
+            pool_size=10,
+            max_overflow=15,
+            pool_timeout=30,
         )
         _engine_key = next_key
         _session_factory = sessionmaker(autocommit=False, autoflush=False, bind=_engine)

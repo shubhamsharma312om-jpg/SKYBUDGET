@@ -8,6 +8,7 @@ import { CalendarDays, RefreshCw, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Select } from '../../../../design-system';
 import { DATE_RANGE_OPTIONS } from '../../../../services/dashboardService';
+import { formatLastUpdatedLabel } from '../../../../services/dataCacheService';
 
 export default function DashboardHeader({
   dateRange,
@@ -41,11 +42,12 @@ export default function DashboardHeader({
           </span>
           {lastUpdated && (
             <span className="text-[11px] text-[#64748B]">
-              · Updated{' '}
-              {new Date(lastUpdated).toLocaleTimeString('en-IN', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              · {formatLastUpdatedLabel(lastUpdated) || 'Synced'}
+            </span>
+          )}
+          {refreshing && (
+            <span className="text-[11px] text-[#2563EB] font-medium">
+              · Syncing…
             </span>
           )}
         </div>

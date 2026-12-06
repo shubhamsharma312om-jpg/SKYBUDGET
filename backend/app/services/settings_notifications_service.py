@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 from copy import deepcopy
 from datetime import date, datetime, timezone
 import json
+import time
 from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -16,6 +17,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_tidb_settings
 from app.models.travel import AppSetting, Budget, Event, Expense, Notification, Passenger
+
+_NOTIFICATION_SYNC_COOLDOWN_SECONDS = 20.0
+_last_notification_sync_ts: float = 0.0
+
+
+def invalidate_notification_sync_cache() -> None:
+    global _last_notification_sync_ts
+    _last_notification_sync_ts = 0.0
 
 DEFAULT_APP_SETTINGS: dict[str, Any] = {
     "general": {
@@ -328,29 +337,30 @@ def get_active_settings(db: Session) -> dict[str, Any]:
 
 def get_safe_data_management_overview(db: Session) -> dict[str, Any]:
     cfg = get_tidb_settings()
-    pax_cnt = db.scalar(select(func.count()).select_from(Passenger)) or 0
-    evt_cnt = db.scalar(select(func.count()).select_from(Event)) or 0
-    bdg_cnt = db.scalar(select(func.count()).select_from(Budget)) or 0
-    exp_cnt = db.scalar(select(func.count()).select_from(Expense)) or 0
-    ntf_cnt = (
-        db.scalar(
+    row = db.execute(
+        select(
+            select(func.count()).select_from(Passenger).scalar_subquery().label("passengers"),
+            select(func.count()).select_from(Event).scalar_subquery().label("events"),
+            select(func.count()).select_from(Budget).scalar_subquery().label("budgets"),
+            select(func.count()).select_from(Expense).scalar_subquery().label("expenses"),
             select(func.count())
             .select_from(Notification)
             .where(Notification.is_deleted == False)  # noqa: E712
+            .scalar_subquery()
+            .label("notifications"),
         )
-        or 0
-    )
+    ).one()
 
     return {
         "connected": True,
         "status": "connected",
         "database": cfg.database,
         "counts": {
-            "passengers": int(pax_cnt),
-            "events": int(evt_cnt),
-            "budgets": int(bdg_cnt),
-            "expenses": int(exp_cnt),
-            "notifications": int(ntf_cnt),
+            "passengers": int(row.passengers or 0),
+            "events": int(row.events or 0),
+            "budgets": int(row.budgets or 0),
+            "expenses": int(row.expenses or 0),
+            "notifications": int(row.notifications or 0),
         },
     }
 
@@ -474,8 +484,10 @@ def compute_budget_financials(allocated_raw: Any, spent_raw: Any, expenses_count
 
 
 def sync_rule_notifications(db: Session, settings: dict[str, Any]) -> None:
+    global _last_notification_sync_ts
     prefs = settings["notifications"]
     today_d = _today_in_timezone(settings["general"]["timeZone"])
+    candidates: list[dict[str, Any]] = []
 
     if prefs.get("eventReminders") or prefs.get("departureReminders"):
         events = db.scalars(
@@ -487,41 +499,44 @@ def sync_rule_notifications(db: Session, settings: dict[str, Any]) -> None:
             dep_str = evt.departure_date.isoformat()
             diff_days = (evt.departure_date - today_d).days
             if diff_days == 0 and prefs.get("departureReminders"):
-                insert_notification_safe(
-                    db,
-                    category="event_reminder",
-                    severity="warning",
-                    title=f"Departure Today: {evt.event_name} ({evt.event_code})",
-                    message=f"{evt.source_city} → {evt.destination_city} is scheduled to depart today ({dep_str}).",
-                    entity_type="event",
-                    entity_id=int(evt.id),
-                    dedupe_key=f"evt-today-{evt.id}-{dep_str}",
+                candidates.append(
+                    {
+                        "category": "event_reminder",
+                        "severity": "warning",
+                        "title": f"Departure Today: {evt.event_name} ({evt.event_code})",
+                        "message": f"{evt.source_city} → {evt.destination_city} is scheduled to depart today ({dep_str}).",
+                        "entity_type": "event",
+                        "entity_id": int(evt.id),
+                        "dedupe_key": f"evt-today-{evt.id}-{dep_str}",
+                    }
                 )
             elif 1 <= diff_days <= 7 and prefs.get("departureReminders"):
                 day_word = "day" if diff_days == 1 else "days"
-                insert_notification_safe(
-                    db,
-                    category="event_reminder",
-                    severity="info",
-                    title=f"Approaching Departure ({diff_days}d): {evt.event_name}",
-                    message=(
-                        f"{evt.event_code} ({evt.source_city} → {evt.destination_city}) departs on "
-                        f"{dep_str} ({diff_days} {day_word} remaining)."
-                    ),
-                    entity_type="event",
-                    entity_id=int(evt.id),
-                    dedupe_key=f"evt-approaching-{evt.id}-{dep_str}",
+                candidates.append(
+                    {
+                        "category": "event_reminder",
+                        "severity": "info",
+                        "title": f"Approaching Departure ({diff_days}d): {evt.event_name}",
+                        "message": (
+                            f"{evt.event_code} ({evt.source_city} → {evt.destination_city}) departs on "
+                            f"{dep_str} ({diff_days} {day_word} remaining)."
+                        ),
+                        "entity_type": "event",
+                        "entity_id": int(evt.id),
+                        "dedupe_key": f"evt-approaching-{evt.id}-{dep_str}",
+                    }
                 )
             elif diff_days > 7 and prefs.get("eventReminders"):
-                insert_notification_safe(
-                    db,
-                    category="event_reminder",
-                    severity="info",
-                    title=f"Upcoming Event: {evt.event_name} ({evt.event_code})",
-                    message=f"Scheduled for {dep_str} ({diff_days} days away) · {evt.source_city} → {evt.destination_city}.",
-                    entity_type="event",
-                    entity_id=int(evt.id),
-                    dedupe_key=f"evt-upcoming-{evt.id}-{dep_str}",
+                candidates.append(
+                    {
+                        "category": "event_reminder",
+                        "severity": "info",
+                        "title": f"Upcoming Event: {evt.event_name} ({evt.event_code})",
+                        "message": f"Scheduled for {dep_str} ({diff_days} days away) · {evt.source_city} → {evt.destination_city}.",
+                        "entity_type": "event",
+                        "entity_id": int(evt.id),
+                        "dedupe_key": f"evt-upcoming-{evt.id}-{dep_str}",
+                    }
                 )
 
     if prefs.get("budgetAlerts"):
@@ -569,52 +584,68 @@ def sync_rule_notifications(db: Session, settings: dict[str, Any]) -> None:
 
             if fin["alert_level"] == "overspent":
                 exceeded_by = abs(fin["remaining_balance"])
-                insert_notification_safe(
-                    db,
-                    category="budget_alert",
-                    severity="error",
-                    title=f"Budget Overspent: {b.budget_name} ({budget_code})",
-                    message=(
-                        f"{owner_label} — Expenses (₹{_format_inr(fin['actual_expenses'])}) "
-                        f"exceed allocated budget (₹{_format_inr(fin['allocated_amount'])}) "
-                        f"by ₹{_format_inr(exceeded_by)}."
-                    ),
-                    entity_type="budget",
-                    entity_id=int(b.id),
-                    dedupe_key=f"bdg-overspent-{b.id}-alloc-{alloc_key}",
+                candidates.append(
+                    {
+                        "category": "budget_alert",
+                        "severity": "error",
+                        "title": f"Budget Overspent: {b.budget_name} ({budget_code})",
+                        "message": (
+                            f"{owner_label} — Expenses (₹{_format_inr(fin['actual_expenses'])}) "
+                            f"exceed allocated budget (₹{_format_inr(fin['allocated_amount'])}) "
+                            f"by ₹{_format_inr(exceeded_by)}."
+                        ),
+                        "entity_type": "budget",
+                        "entity_id": int(b.id),
+                        "dedupe_key": f"bdg-overspent-{b.id}-alloc-{alloc_key}",
+                    }
                 )
             elif fin["alert_level"] == "critical_90":
-                insert_notification_safe(
-                    db,
-                    category="budget_alert",
-                    severity="warning",
-                    title=f"Budget Critical (90%+): {b.budget_name} ({budget_code})",
-                    message=(
-                        f"{owner_label} — {fin['utilization_pct']}% of "
-                        f"₹{_format_inr(fin['allocated_amount'])} utilized "
-                        f"(₹{_format_inr(fin['remaining_balance'])} remaining)."
-                    ),
-                    entity_type="budget",
-                    entity_id=int(b.id),
-                    dedupe_key=f"bdg-critical90-{b.id}-alloc-{alloc_key}",
+                candidates.append(
+                    {
+                        "category": "budget_alert",
+                        "severity": "warning",
+                        "title": f"Budget Critical (90%+): {b.budget_name} ({budget_code})",
+                        "message": (
+                            f"{owner_label} — {fin['utilization_pct']}% of "
+                            f"₹{_format_inr(fin['allocated_amount'])} utilized "
+                            f"(₹{_format_inr(fin['remaining_balance'])} remaining)."
+                        ),
+                        "entity_type": "budget",
+                        "entity_id": int(b.id),
+                        "dedupe_key": f"bdg-critical90-{b.id}-alloc-{alloc_key}",
+                    }
                 )
             elif fin["alert_level"] == "warning_75":
-                insert_notification_safe(
-                    db,
-                    category="budget_alert",
-                    severity="warning",
-                    title=f"Budget Warning (75%+): {b.budget_name} ({budget_code})",
-                    message=(
-                        f"{owner_label} — {fin['utilization_pct']}% of "
-                        f"₹{_format_inr(fin['allocated_amount'])} utilized "
-                        f"(₹{_format_inr(fin['remaining_balance'])} remaining)."
-                    ),
-                    entity_type="budget",
-                    entity_id=int(b.id),
-                    dedupe_key=f"bdg-warning75-{b.id}-alloc-{alloc_key}",
+                candidates.append(
+                    {
+                        "category": "budget_alert",
+                        "severity": "warning",
+                        "title": f"Budget Warning (75%+): {b.budget_name} ({budget_code})",
+                        "message": (
+                            f"{owner_label} — {fin['utilization_pct']}% of "
+                            f"₹{_format_inr(fin['allocated_amount'])} utilized "
+                            f"(₹{_format_inr(fin['remaining_balance'])} remaining)."
+                        ),
+                        "entity_type": "budget",
+                        "entity_id": int(b.id),
+                        "dedupe_key": f"bdg-warning75-{b.id}-alloc-{alloc_key}",
+                    }
                 )
 
-    db.commit()
+    if candidates:
+        candidate_keys = [c["dedupe_key"][:160] for c in candidates]
+        existing_keys = set(
+            db.scalars(
+                select(Notification.dedupe_key).where(Notification.dedupe_key.in_(candidate_keys))
+            ).all()
+        )
+        missing = [c for c in candidates if c["dedupe_key"][:160] not in existing_keys]
+        if missing:
+            for item in missing:
+                insert_notification_safe(db, **item)
+            db.commit()
+
+    _last_notification_sync_ts = time.monotonic()
 
 
 def _is_allowed_by_prefs(row: Notification, prefs: dict[str, bool]) -> bool:
@@ -658,7 +689,8 @@ def list_notifications(
     limit: int | None = None,
 ) -> dict[str, Any]:
     settings = get_active_settings(db)
-    sync_rule_notifications(db, settings)
+    if (time.monotonic() - _last_notification_sync_ts) >= _NOTIFICATION_SYNC_COOLDOWN_SECONDS:
+        sync_rule_notifications(db, settings)
 
     order_clauses = (
         [Notification.created_at.asc(), Notification.id.asc()]

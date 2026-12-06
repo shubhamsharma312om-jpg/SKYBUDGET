@@ -6,11 +6,12 @@
 import React from 'react';
 
 const VARIANT_CLASSES = {
-  standard: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)]',
-  metric: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)]',
+  standard: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] sb-card-surface',
+  metric:
+    'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] sb-card-elevate group',
   interactive:
-    'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] hover:border-[#2563EB]/50 hover:shadow-[0_4px_12px_rgba(20,43,74,0.08)] transition-all duration-150 cursor-pointer focus-within:ring-2 focus-within:ring-[#2563EB]/25',
-  chart: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_3px_rgba(20,43,74,0.05)]',
+    'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] sb-card-elevate cursor-pointer focus-within:ring-2 focus-within:ring-[#2563EB]/25 group',
+  chart: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_3px_rgba(20,43,74,0.05)] sb-card-surface',
 };
 
 const PADDING_CLASSES = {
@@ -29,11 +30,13 @@ export default function Card({
   variant = 'standard',
   padding = 'md',
   noDivider = false,
+  hoverable = false,
   onClick,
   ...rest
 }) {
   const variantClass = VARIANT_CLASSES[variant] || VARIANT_CLASSES.standard;
   const paddingClass = PADDING_CLASSES[padding] || PADDING_CLASSES.md;
+  const hoverClass = hoverable ? 'sb-card-elevate' : '';
   const interactiveProps = onClick
     ? {
         role: 'button',
@@ -50,7 +53,7 @@ export default function Card({
 
   return (
     <div
-      className={`rounded-xl border ${variantClass} ${paddingClass} ${className}`}
+      className={`rounded-xl border ${variantClass} ${hoverClass} ${paddingClass} ${className}`}
       {...interactiveProps}
       {...rest}
     >
@@ -130,7 +133,7 @@ export function MetricCard({
       </div>
       {Icon && (
         <div
-          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
             toneClasses[iconTone] || toneClasses.blue
           }`}
         >

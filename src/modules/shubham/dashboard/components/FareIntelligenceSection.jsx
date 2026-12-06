@@ -31,7 +31,7 @@ export default function FareIntelligenceSection({
     >
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3.5">
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3.5 sb-card-elevate">
             <span className="text-[11px] font-medium text-[#64748B] block">
               Saved Predictions
             </span>
@@ -40,7 +40,7 @@ export default function FareIntelligenceSection({
             </span>
           </div>
 
-          <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3.5">
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3.5 sb-card-elevate">
             <span className="text-[11px] font-medium text-[#64748B] block">
               Average Predicted Fare
             </span>
@@ -62,7 +62,7 @@ export default function FareIntelligenceSection({
         </div>
 
         {latestPrediction ? (
-          <div className="rounded-xl border border-[#2563EB]/20 bg-[#EFF6FF]/60 p-4 space-y-2.5">
+          <div className="rounded-xl border border-[#2563EB]/20 bg-[#EFF6FF]/60 p-4 space-y-2.5 sb-card-elevate">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
                 Latest Predicted Fare Estimate

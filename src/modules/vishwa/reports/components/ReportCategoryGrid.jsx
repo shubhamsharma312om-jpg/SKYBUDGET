@@ -53,10 +53,10 @@ export default function ReportCategoryGrid({
               type="button"
               onClick={() => onSelectCategory(category.id)}
               aria-pressed={isSelected}
-              className={`text-left rounded-xl border p-4 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer flex flex-col justify-between gap-3 ${
+              className={`text-left rounded-xl border p-4 sb-card-elevate focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer flex flex-col justify-between gap-3 ${
                 isSelected
-                  ? 'border-[#2563EB] bg-[#EFF6FF]/60'
-                  : 'border-[#E2E8F0] bg-[#FFFFFF] hover:border-[#94A3B8] hover:bg-[#F6F8FC]/60'
+                  ? 'border-[#2563EB] bg-[#EFF6FF]/60 shadow-[0_4px_12px_rgba(37,99,235,0.10)]'
+                  : 'border-[#E2E8F0] bg-[#FFFFFF]'
               }`}
             >
               <div className="space-y-2">

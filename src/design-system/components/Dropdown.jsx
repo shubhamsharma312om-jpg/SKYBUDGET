@@ -77,7 +77,7 @@ export default function Dropdown({
       {open && (
         <div
           role="menu"
-          className={`absolute ${alignClass} mt-1.5 w-52 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_4px_12px_rgba(20,43,74,0.08)] py-1.5 z-40 focus:outline-none`}
+          className={`absolute ${alignClass} mt-1.5 w-52 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_4px_12px_rgba(20,43,74,0.08)] py-1.5 z-40 focus:outline-none sb-panel-enter`}
         >
           {items.map((item, idx) => {
             if (item.divider) {

@@ -16,10 +16,12 @@ from app.db.session import (
 )
 from app.models import (  # noqa: F401
     AppSetting,
+    BookingPayment,
     Budget,
     Event,
     EventPassenger,
     Expense,
+    FlightBooking,
     Notification,
     Passenger,
 )

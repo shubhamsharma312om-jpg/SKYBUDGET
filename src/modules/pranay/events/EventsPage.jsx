@@ -37,7 +37,11 @@ import {
   checkDatabaseHealth,
   fetchEvents,
   fetchPassengers,
+  getCachedDatabaseHealth,
+  getCachedEvents,
+  getCachedPassengers,
 } from '../../../services/travelApiService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import EventMetricsSection from './components/EventMetricsSection';
 import EventCalendarView from './components/EventCalendarView';
 import EventFormModal from './components/EventFormModal';
@@ -77,29 +81,62 @@ function getTodayIso() {
 
 export default function EventsPage() {
   const navigate = useNavigate();
-  const [dbHealth, setDbHealth] = useState(null);
-  const [allEvents, setAllEvents] = useState([]);
-  const [directoryEvents, setDirectoryEvents] = useState([]);
-  const [passengers, setPassengers] = useState([]);
+  const savedUi = useMemo(() => getUiState('events', {}), []);
+  const initialEventsCache = useMemo(() => getCachedEvents(), []);
+  const initialPassengersCache = useMemo(() => getCachedPassengers(), []);
+  const hasWarmCache = initialEventsCache.hasData;
 
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [dbHealth, setDbHealth] = useState(() => getCachedDatabaseHealth());
+  const [allEvents, setAllEvents] = useState(() =>
+    initialEventsCache.hasData ? initialEventsCache.data : []
+  );
+  const [directoryEvents, setDirectoryEvents] = useState(() =>
+    initialEventsCache.hasData ? initialEventsCache.data : []
+  );
+  const [passengers, setPassengers] = useState(() =>
+    initialPassengersCache.hasData ? initialPassengersCache.data : []
+  );
+
+  const [initialLoading, setInitialLoading] = useState(() => !hasWarmCache);
   const [filtering, setFiltering] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
   // Active tab: 'directory' | 'calendar'
-  const [activeView, setActiveView] = useState('directory');
+  const [activeView, setActiveView] = useState(savedUi.activeView || 'directory');
 
   // Filter & Sort state
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [eventTypeFilter, setEventTypeFilter] = useState('');
-  const [travelTypeFilter, setTravelTypeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [departureDateFilter, setDepartureDateFilter] = useState('');
-  const [sortBy, setSortBy] = useState('departure_date');
-  const [sortDir, setSortDir] = useState('ASC');
+  const [searchTerm, setSearchTerm] = useState(savedUi.searchTerm || '');
+  const [debouncedSearch, setDebouncedSearch] = useState((savedUi.searchTerm || '').trim());
+  const [eventTypeFilter, setEventTypeFilter] = useState(savedUi.eventTypeFilter || '');
+  const [travelTypeFilter, setTravelTypeFilter] = useState(savedUi.travelTypeFilter || '');
+  const [statusFilter, setStatusFilter] = useState(savedUi.statusFilter || '');
+  const [departureDateFilter, setDepartureDateFilter] = useState(savedUi.departureDateFilter || '');
+  const [sortBy, setSortBy] = useState(savedUi.sortBy || 'departure_date');
+  const [sortDir, setSortDir] = useState(savedUi.sortDir || 'ASC');
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setUiState('events', {
+      activeView,
+      searchTerm,
+      eventTypeFilter,
+      travelTypeFilter,
+      statusFilter,
+      departureDateFilter,
+      sortBy,
+      sortDir,
+    });
+  }, [
+    activeView,
+    searchTerm,
+    eventTypeFilter,
+    travelTypeFilter,
+    statusFilter,
+    departureDateFilter,
+    sortBy,
+    sortDir,
+  ]);
 
   // Modals
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -143,19 +180,8 @@ export default function EventsPage() {
       departureDateFilter
   );
 
-  const loadAllData = useCallback(async () => {
+  const loadAllData = useCallback(async ({ forceRefresh = false } = {}) => {
     setError('');
-    const health = await checkDatabaseHealth();
-    setDbHealth(health);
-
-    if (!health.connected) {
-      setAllEvents([]);
-      setDirectoryEvents([]);
-      setPassengers([]);
-      setInitialLoading(false);
-      return;
-    }
-
     try {
       const hasFilters = Boolean(
         filterParams.search ||
@@ -167,20 +193,47 @@ export default function EventsPage() {
           filterParams.sort_dir !== 'ASC'
       );
 
+      const healthPromise = checkDatabaseHealth({ forceRefresh });
+      const reqOpts = {
+        forceRefresh,
+        onBackgroundUpdate: (fresh) => {
+          if (Array.isArray(fresh) && !hasFilters) {
+            setAllEvents(fresh);
+            setDirectoryEvents(fresh);
+          }
+        },
+      };
+
       if (hasFilters) {
-        const [allData, filteredData, passengersData] = await Promise.all([
-          fetchEvents(),
-          fetchEvents(filterParams),
-          fetchPassengers(),
+        const [health, allData, filteredData, passengersData] = await Promise.all([
+          healthPromise,
+          fetchEvents({}, reqOpts),
+          fetchEvents(filterParams, { forceRefresh }),
+          fetchPassengers({}, { forceRefresh }),
         ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllEvents([]);
+          setDirectoryEvents([]);
+          setPassengers([]);
+          return;
+        }
         setAllEvents(Array.isArray(allData) ? allData : []);
         setDirectoryEvents(Array.isArray(filteredData) ? filteredData : []);
         setPassengers(Array.isArray(passengersData) ? passengersData : []);
       } else {
-        const [allData, passengersData] = await Promise.all([
-          fetchEvents(),
-          fetchPassengers(),
+        const [health, allData, passengersData] = await Promise.all([
+          healthPromise,
+          fetchEvents({}, reqOpts),
+          fetchPassengers({}, { forceRefresh }),
         ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllEvents([]);
+          setDirectoryEvents([]);
+          setPassengers([]);
+          return;
+        }
         const list = Array.isArray(allData) ? allData : [];
         setAllEvents(list);
         setDirectoryEvents(list);
@@ -194,7 +247,7 @@ export default function EventsPage() {
   }, [filterParams]);
 
   useEffect(() => {
-    loadAllData();
+    loadAllData({ forceRefresh: false });
   }, [loadAllData]);
 
   // Reset pagination whenever filtered set changes
@@ -204,7 +257,7 @@ export default function EventsPage() {
 
   const handleManualRefresh = async () => {
     setFiltering(true);
-    await loadAllData();
+    await loadAllData({ forceRefresh: true });
     setFiltering(false);
   };
 

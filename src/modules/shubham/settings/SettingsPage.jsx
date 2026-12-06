@@ -18,6 +18,8 @@ import {
   AlertCircle,
   Clock,
   ShieldCheck,
+  ExternalLink,
+  Cpu,
 } from 'lucide-react';
 import {
   Card,
@@ -44,6 +46,7 @@ import {
 import { DATE_RANGE_OPTIONS } from '../../../services/dashboardService';
 import { checkDatabaseHealth } from '../../../services/travelApiService';
 import { checkCatBoostHealth, fetchModelInfo } from '../../../services/predictionService';
+import { CATBOOST_PROJECT_LINKS } from '../fare-estimator/catboostReportExport';
 import {
   CATBOOST_AIRLINES,
   CATBOOST_CLASSES,
@@ -730,6 +733,152 @@ export default function SettingsPage() {
           </div>
         </Card>
       </div>
+
+      {/* Section 6: AI MODEL & DEVELOPER RESOURCES (Moved from AI Fare Estimator in Phase 21) */}
+      <Card
+        title="AI MODEL & DEVELOPER RESOURCES"
+        subtitle="Live CatBoost Regressor metadata, test-set evaluation metrics, and official deployment endpoints"
+        action={<Cpu className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />}
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* A. Model Information */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+            <h3 className="text-xs font-bold text-[#142B4A] tracking-tight">
+              A. Model Information
+            </h3>
+            {modelInfo ? (
+              <div className="space-y-2 text-xs text-[#172033]">
+                <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Model Name</span>
+                  <span className="font-semibold">{modelInfo.model_name}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Version</span>
+                  <span className="font-semibold tabular-nums">v{modelInfo.model_version}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Algorithm</span>
+                  <span className="font-semibold">{modelInfo.algorithm}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Iterations / Depth</span>
+                  <span className="font-semibold tabular-nums">
+                    {modelInfo.iterations} / {modelInfo.depth}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Learning Rate</span>
+                  <span className="font-semibold tabular-nums">{modelInfo.learning_rate}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Currency</span>
+                  <span className="font-semibold">{modelInfo.currency}</span>
+                </div>
+
+                {Array.isArray(modelInfo.features) && modelInfo.features.length > 0 && (
+                  <div className="pt-1.5">
+                    <span className="block text-[11px] font-semibold text-[#64748B] mb-1.5">
+                      Supported Features ({modelInfo.features.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {modelInfo.features.map((feat) => (
+                        <span
+                          key={feat}
+                          className="px-2 py-0.5 bg-[#FFFFFF] border border-[#E2E8F0] rounded text-[11px] font-mono text-[#172033]"
+                        >
+                          {feat}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[#64748B]">
+                {catHealth.status === 'connecting'
+                  ? 'Loading model metadata from /api/fare/model-info...'
+                  : 'Model metadata unavailable until CatBoost upstream connects.'}
+              </p>
+            )}
+          </div>
+
+          {/* B. Model Evaluation */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3 flex flex-col justify-between">
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold text-[#142B4A] tracking-tight">
+                B. Model Evaluation (Test Set)
+              </h3>
+              {modelInfo?.evaluation_metrics ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-[#FFFFFF] rounded-lg p-3 border border-[#E2E8F0]">
+                    <span className="text-[11px] text-[#64748B] block">R² Score</span>
+                    <span className="text-base font-bold text-[#172033] mt-0.5 block tabular-nums">
+                      {modelInfo.evaluation_metrics.R2}
+                    </span>
+                  </div>
+                  <div className="bg-[#FFFFFF] rounded-lg p-3 border border-[#E2E8F0]">
+                    <span className="text-[11px] text-[#64748B] block">MAE</span>
+                    <span className="text-base font-bold text-[#172033] mt-0.5 block tabular-nums">
+                      ₹{modelInfo.evaluation_metrics.MAE}
+                    </span>
+                  </div>
+                  <div className="bg-[#FFFFFF] rounded-lg p-3 border border-[#E2E8F0]">
+                    <span className="text-[11px] text-[#64748B] block">RMSE</span>
+                    <span className="text-base font-bold text-[#172033] mt-0.5 block tabular-nums">
+                      ₹{modelInfo.evaluation_metrics.RMSE}
+                    </span>
+                  </div>
+                  <div className="bg-[#FFFFFF] rounded-lg p-3 border border-[#E2E8F0]">
+                    <span className="text-[11px] text-[#64748B] block">MAPE</span>
+                    <span className="text-base font-bold text-[#172033] mt-0.5 block tabular-nums">
+                      {modelInfo.evaluation_metrics.MAPE}%
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-[#64748B]">
+                  Evaluation metrics unavailable until model metadata loads.
+                </p>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] text-[11px] text-[#64748B] leading-relaxed">
+              <strong className="text-[#172033]">Test-Set Evaluation Disclaimer:</strong>{' '}
+              {modelInfo?.evaluation_note ||
+                'Historical random test-set metrics; not a guarantee of live fare accuracy. All predicted values represent CatBoost model estimates and not live airline ticket prices.'}
+            </div>
+          </div>
+
+          {/* C. Developer Resources */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+            <h3 className="text-xs font-bold text-[#142B4A] tracking-tight">
+              C. Developer Resources
+            </h3>
+            <p className="text-xs text-[#64748B]">
+              Official Render API deployment, interactive Swagger docs, health endpoint, and CatBoost model repository.
+            </p>
+            <ul className="divide-y divide-[#E2E8F0] text-xs bg-[#FFFFFF] rounded-lg border border-[#E2E8F0] px-3">
+              {CATBOOST_PROJECT_LINKS.map((link) => (
+                <li
+                  key={link.url}
+                  className="flex items-center justify-between gap-2 py-2.5"
+                >
+                  <span className="font-medium text-[#172033]">{link.label}</span>
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#2563EB] hover:underline font-semibold shrink-0"
+                  >
+                    <span>Open</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </Card>
     </form>
   );
 }

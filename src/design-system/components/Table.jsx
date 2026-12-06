@@ -48,7 +48,7 @@ export function TableRow({ children, onClick, className = '' }) {
 
   return (
     <tr
-      className={`transition-colors duration-150 hover:bg-[#F6F8FC]/80 ${
+      className={`transition-colors duration-150 hover:bg-[#EFF6FF]/50 ${
         onClick ? 'cursor-pointer focus:outline-none focus-visible:bg-[#EFF6FF]' : ''
       } ${className}`}
       {...interactiveProps}

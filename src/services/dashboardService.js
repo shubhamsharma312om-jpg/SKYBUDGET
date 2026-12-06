@@ -4,7 +4,10 @@
  */
 
 import { apiClient } from './apiClient';
-import { checkCatBoostHealth } from './predictionService';
+import { checkCatBoostHealth, getCachedCatBoostHealth } from './predictionService';
+import { CACHE_TTL, fetchWithCache, getCacheEntry } from './dataCacheService';
+
+const DASHBOARD_CACHE_KEY = 'dashboard:summary';
 
 export const DATE_RANGE_OPTIONS = [
   { value: 'all', label: 'All Dates' },
@@ -37,27 +40,7 @@ function isWithinDateRange(dateValue, rangeKey, now = new Date()) {
   }
 }
 
-export async function fetchDashboardData({ forceHealthCheck = false } = {}) {
-  const [summaryResult, healthResult] = await Promise.allSettled([
-    apiClient('/api/dashboard/summary', { method: 'GET' }),
-    checkCatBoostHealth({ force: forceHealthCheck }),
-  ]);
-
-  if (summaryResult.status === 'rejected') {
-    throw summaryResult.reason;
-  }
-
-  const summary = summaryResult.value || {};
-  const modelHealth =
-    healthResult.status === 'fulfilled'
-      ? healthResult.value
-      : {
-          status: 'unavailable',
-          connected: false,
-          model_loaded: false,
-          error: healthResult.reason?.message || 'Unable to check CatBoost model status.',
-        };
-
+function normalizeDashboardPayload(summary, modelHealth) {
   return {
     generatedAt: summary.generatedAt || new Date().toISOString(),
     databaseConnected: Boolean(summary.databaseConnected),
@@ -71,6 +54,84 @@ export async function fetchDashboardData({ forceHealthCheck = false } = {}) {
     predictions: Array.isArray(summary.predictions) ? summary.predictions : [],
     activities: Array.isArray(summary.activities) ? summary.activities : [],
     modelHealth,
+  };
+}
+
+export function getCachedDashboardData() {
+  const entry = getCacheEntry(DASHBOARD_CACHE_KEY);
+  if (!entry.hasData) return null;
+  const cachedHealth = getCachedCatBoostHealth();
+  return {
+    ...normalizeDashboardPayload(
+      entry.data,
+      cachedHealth || {
+        status: 'connecting',
+        connected: false,
+        model_loaded: false,
+      }
+    ),
+    lastFetchedAt: entry.lastFetchedAt,
+    isStale: entry.isStale,
+  };
+}
+
+export async function fetchDashboardData({
+  forceHealthCheck = false,
+  forceRefresh = false,
+  onBackgroundUpdate = null,
+} = {}) {
+  const cachedHealth = !forceHealthCheck ? getCachedCatBoostHealth() : null;
+  const healthPromise = cachedHealth
+    ? Promise.resolve(cachedHealth)
+    : checkCatBoostHealth({ force: forceHealthCheck });
+
+  const [summaryResult, healthResult] = await Promise.allSettled([
+    fetchWithCache(
+      DASHBOARD_CACHE_KEY,
+      () => apiClient('/api/dashboard/summary', { method: 'GET' }),
+      {
+        ttlMs: CACHE_TTL.DASHBOARD_SUMMARY,
+        forceRefresh,
+        validate: (s) => Boolean(s && typeof s === 'object' && Array.isArray(s.events)),
+        onBackgroundUpdate: onBackgroundUpdate
+          ? (freshSummary, fetchedAt) => {
+              const latestHealth = getCachedCatBoostHealth() || {
+                status: 'unavailable',
+                connected: false,
+                model_loaded: false,
+              };
+              onBackgroundUpdate({
+                ...normalizeDashboardPayload(freshSummary, latestHealth),
+                lastFetchedAt: fetchedAt,
+              });
+            }
+          : null,
+      }
+    ),
+    healthPromise,
+  ]);
+
+  if (summaryResult.status === 'rejected') {
+    throw summaryResult.reason;
+  }
+
+  const summary = summaryResult.value?.data || {};
+  const modelHealth =
+    healthResult.status === 'fulfilled'
+      ? healthResult.value
+      : {
+          status: 'unavailable',
+          connected: false,
+          model_loaded: false,
+          error: healthResult.reason?.message || 'Unable to check CatBoost model status.',
+        };
+
+  return {
+    ...normalizeDashboardPayload(summary, modelHealth),
+    fromCache: Boolean(summaryResult.value?.fromCache),
+    stale: Boolean(summaryResult.value?.stale),
+    refreshing: Boolean(summaryResult.value?.refreshing),
+    lastFetchedAt: summaryResult.value?.lastFetchedAt || Date.now(),
   };
 }
 

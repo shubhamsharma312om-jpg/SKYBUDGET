@@ -4,6 +4,13 @@
  */
 
 import { apiClient } from './apiClient';
+import {
+  CACHE_TTL,
+  buildCacheKey,
+  fetchWithCache,
+  getCacheEntry,
+  invalidateCache,
+} from './dataCacheService';
 
 export const NOTIFICATIONS_UPDATED_EVENT = 'skybudget:notifications-updated';
 
@@ -32,7 +39,14 @@ export function emitNotificationsUpdated() {
   }
 }
 
-export async function fetchNotifications(params = {}) {
+export function getCachedNotifications(params = {}) {
+  const key = buildCacheKey('notifications:list', params);
+  return getCacheEntry(key);
+}
+
+export async function fetchNotifications(params = {}, options = {}) {
+  const { forceRefresh = false, onBackgroundUpdate = null } = options || {};
+  const key = buildCacheKey('notifications:list', params);
   const qs = new URLSearchParams();
   Object.entries(params || {}).forEach(([k, v]) => {
     if (v !== undefined && v !== null && String(v).trim() !== '') {
@@ -40,7 +54,17 @@ export async function fetchNotifications(params = {}) {
     }
   });
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return apiClient(`/api/notifications${suffix}`, { method: 'GET' });
+  const result = await fetchWithCache(
+    key,
+    () => apiClient(`/api/notifications${suffix}`, { method: 'GET' }),
+    {
+      ttlMs: CACHE_TTL.NOTIFICATIONS,
+      forceRefresh,
+      validate: (r) => Boolean(r && Array.isArray(r.notifications)),
+      onBackgroundUpdate,
+    }
+  );
+  return result.data;
 }
 
 export async function syncNotifications() {
@@ -48,6 +72,7 @@ export async function syncNotifications() {
     method: 'POST',
     body: JSON.stringify({}),
   });
+  invalidateCache(['notifications:']);
   emitNotificationsUpdated();
   return res;
 }
@@ -57,6 +82,7 @@ export async function markNotificationRead(id) {
     method: 'PATCH',
     body: JSON.stringify({}),
   });
+  invalidateCache(['notifications:']);
   emitNotificationsUpdated();
   return res;
 }
@@ -66,6 +92,7 @@ export async function markAllNotificationsRead() {
     method: 'POST',
     body: JSON.stringify({}),
   });
+  invalidateCache(['notifications:']);
   emitNotificationsUpdated();
   return res;
 }
@@ -74,6 +101,7 @@ export async function deleteNotification(id) {
   const res = await apiClient(`/api/notifications/${id}`, {
     method: 'DELETE',
   });
+  invalidateCache(['notifications:']);
   emitNotificationsUpdated();
   return res;
 }

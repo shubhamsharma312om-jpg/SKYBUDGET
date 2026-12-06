@@ -18,7 +18,13 @@ import {
   fetchEvents,
   fetchExpenses,
   fetchPassengers,
+  getCachedBudgets,
+  getCachedDatabaseHealth,
+  getCachedEvents,
+  getCachedExpenses,
+  getCachedPassengers,
 } from '../../../services/travelApiService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import { fetchPredictionHistory } from '../../../services/predictionService';
 import { getStoredData, STORAGE_KEYS } from '../../../services/storageService';
 import {
@@ -52,29 +58,67 @@ const INITIAL_FILTERS = {
 };
 
 export default function ReportsPage() {
-  const [dbHealth, setDbHealth] = useState(null);
-  const [events, setEvents] = useState([]);
-  const [passengers, setPassengers] = useState([]);
-  const [budgets, setBudgets] = useState([]);
-  const [expenses, setExpenses] = useState([]);
+  const savedUi = useMemo(() => getUiState('reports', {}), []);
+  const initEvents = useMemo(() => getCachedEvents(), []);
+  const initPassengers = useMemo(() => getCachedPassengers(), []);
+  const initBudgets = useMemo(() => getCachedBudgets(), []);
+  const initExpenses = useMemo(() => getCachedExpenses(), []);
+  const hasWarmCache = initEvents.hasData && initBudgets.hasData;
+
+  const [dbHealth, setDbHealth] = useState(() => getCachedDatabaseHealth());
+  const [events, setEvents] = useState(() => (initEvents.hasData ? initEvents.data : []));
+  const [passengers, setPassengers] = useState(() =>
+    initPassengers.hasData ? initPassengers.data : []
+  );
+  const [budgets, setBudgets] = useState(() => (initBudgets.hasData ? initBudgets.data : []));
+  const [expenses, setExpenses] = useState(() => (initExpenses.hasData ? initExpenses.data : []));
   const [predictions, setPredictions] = useState([]);
 
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(() => !hasWarmCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [exportFeedback, setExportFeedback] = useState(null);
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState('executive');
-  const [selectedReportId, setSelectedReportId] = useState('exec_summary');
-  const [exportFormat, setExportFormat] = useState('PDF');
-  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    savedUi.selectedCategoryId || 'executive'
+  );
+  const [selectedReportId, setSelectedReportId] = useState(
+    savedUi.selectedReportId || 'exec_summary'
+  );
+  const [exportFormat, setExportFormat] = useState(savedUi.exportFormat || 'PDF');
+  const [filters, setFilters] = useState(() => savedUi.filters || INITIAL_FILTERS);
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    setUiState('reports', {
+      selectedCategoryId,
+      selectedReportId,
+      exportFormat,
+      filters,
+    });
+  }, [selectedCategoryId, selectedReportId, exportFormat, filters]);
+
+  const loadData = useCallback(async ({ forceRefresh = false } = {}) => {
     setError('');
     try {
-      const [health, historyResult] = await Promise.all([
-        checkDatabaseHealth(),
-        fetchPredictionHistory().catch(() => ({ predictions: [] })),
+      const [health, historyResult, evtRows, paxRows, bdgRows, expRows] = await Promise.all([
+        checkDatabaseHealth({ forceRefresh }),
+        fetchPredictionHistory({ forceRefresh }).catch(() => ({ predictions: [] })),
+        fetchEvents({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setEvents(fresh),
+        }),
+        fetchPassengers({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setPassengers(fresh),
+        }),
+        fetchBudgets({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setBudgets(fresh),
+        }),
+        fetchExpenses({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setExpenses(fresh),
+        }),
       ]);
       setDbHealth(health);
 
@@ -89,16 +133,8 @@ export default function ReportsPage() {
         setPassengers([]);
         setBudgets([]);
         setExpenses([]);
-        setInitialLoading(false);
         return;
       }
-
-      const [evtRows, paxRows, bdgRows, expRows] = await Promise.all([
-        fetchEvents(),
-        fetchPassengers(),
-        fetchBudgets(),
-        fetchExpenses(),
-      ]);
 
       setEvents(Array.isArray(evtRows) ? evtRows : []);
       setPassengers(Array.isArray(paxRows) ? paxRows : []);
@@ -112,13 +148,13 @@ export default function ReportsPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData({ forceRefresh: false });
   }, [loadData]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
     setExportFeedback(null);
-    await loadData();
+    await loadData({ forceRefresh: true });
     setRefreshing(false);
   };
 

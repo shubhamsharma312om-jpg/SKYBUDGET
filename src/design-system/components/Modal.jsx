@@ -50,7 +50,7 @@ export default function Modal({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`w-full ${sizeClass} rounded-2xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_12px_28px_rgba(20,43,74,0.12)] overflow-hidden ${className}`}
+        className={`w-full ${sizeClass} rounded-2xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_12px_28px_rgba(20,43,74,0.12)] overflow-hidden sb-panel-enter ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {(title || onClose) && (

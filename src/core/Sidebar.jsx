@@ -73,18 +73,18 @@ function SidebarContent({ collapsed, onNavigate, onToggleCollapse, onCloseMobile
                   end={item.path === '/'}
                   onClick={onNavigate}
                   className={({ isActive }) =>
-                    `flex items-center rounded-lg text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EFF6FF] ${
+                    `group flex items-center rounded-lg text-sm font-medium transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EFF6FF] ${
                       collapsed && !isMobile
                         ? 'justify-center w-11 h-10 mx-auto'
                         : 'gap-3 px-3 py-2.5 w-full'
                     } ${
                       isActive
-                        ? 'bg-[#2563EB] text-white'
-                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                        ? 'bg-[#2563EB] text-white shadow-xs'
+                        : 'text-white/75 hover:bg-white/10 hover:text-white hover:translate-x-0.5 motion-reduce:hover:translate-x-0'
                     }`
                   }
                 >
-                  <NavIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <NavIcon className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105" aria-hidden="true" />
                   {(!collapsed || isMobile) && <span className="truncate">{item.name}</span>}
                 </NavLink>
               );

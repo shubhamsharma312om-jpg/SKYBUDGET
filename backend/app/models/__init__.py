@@ -3,6 +3,7 @@
 SPDX-License-Identifier: Apache-2.0
 """
 
+from app.models.booking import BookingPayment, FlightBooking
 from app.models.travel import (
     AppSetting,
     Budget,
@@ -21,4 +22,6 @@ __all__ = [
     "Expense",
     "Notification",
     "AppSetting",
+    "FlightBooking",
+    "BookingPayment",
 ]

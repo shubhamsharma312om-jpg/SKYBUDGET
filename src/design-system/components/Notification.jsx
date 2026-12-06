@@ -44,7 +44,7 @@ export default function Notification({
   return (
     <div
       role={variant === 'error' ? 'alert' : 'status'}
-      className={`rounded-xl border px-4 py-3.5 flex items-start justify-between gap-3 ${config.container} ${className}`}
+      className={`rounded-xl border px-4 py-3.5 flex items-start justify-between gap-3 sb-card-surface ${config.container} ${className}`}
     >
       <div className="flex items-start gap-3 min-w-0">
         <StatusIcon className={`w-5 h-5 shrink-0 mt-0.5 ${config.iconColor}`} aria-hidden="true" />

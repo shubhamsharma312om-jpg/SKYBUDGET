@@ -7,9 +7,11 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { SkeletonCard, SkeletonTable, ErrorState } from '../../../design-system';
 import {
   fetchDashboardData,
+  getCachedDashboardData,
   buildDashboardViewModel,
 } from '../../../services/dashboardService';
 import { getCachedSettings } from '../../../services/settingsService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import DashboardHeader from './components/DashboardHeader';
 import MetricCardsSection from './components/MetricCardsSection';
 import FinancialOverviewSection from './components/FinancialOverviewSection';
@@ -21,33 +23,54 @@ import QuickActionsSection from './components/QuickActionsSection';
 import DashboardAlertsSection from './components/DashboardAlertsSection';
 
 export default function DashboardPage() {
-  const [dateRange, setDateRange] = useState(
-    () => getCachedSettings().general.defaultDashboardDateRange || 'all'
-  );
-  const [rawData, setRawData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [dateRange, setDateRange] = useState(() => {
+    const saved = getUiState('dashboard', {});
+    return saved.dateRange || getCachedSettings().general.defaultDashboardDateRange || 'all';
+  });
+  const [rawData, setRawData] = useState(() => getCachedDashboardData());
+  const [loading, setLoading] = useState(() => !getCachedDashboardData());
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
+  const handleDateRangeChange = useCallback((nextRange) => {
+    setDateRange(nextRange);
+    setUiState('dashboard', { dateRange: nextRange });
+  }, []);
+
   const loadDashboard = useCallback(async ({ isRefresh = false } = {}) => {
+    const hasCached = Boolean(getCachedDashboardData());
     if (isRefresh) {
       setRefreshing(true);
-    } else {
+    } else if (!hasCached) {
       setLoading(true);
     }
     setError(null);
 
     try {
-      const data = await fetchDashboardData({ forceHealthCheck: isRefresh });
+      const data = await fetchDashboardData({
+        forceHealthCheck: isRefresh,
+        forceRefresh: isRefresh,
+        onBackgroundUpdate: (freshData) => {
+          setRawData(freshData);
+          setRefreshing(false);
+        },
+      });
       setRawData(data);
+      if (data.refreshing) {
+        setRefreshing(true);
+      }
     } catch (err) {
-      setError(
-        err?.message ||
-          'Unable to load dashboard summary from the SKYBUDGET backend.'
-      );
+      if (!hasCached || isRefresh) {
+        setError(
+          err?.message ||
+            'Unable to load dashboard summary from the SKYBUDGET backend.'
+        );
+      }
     } finally {
       setLoading(false);
-      setRefreshing(false);
+      if (isRefresh) {
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -64,10 +87,10 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <DashboardHeader
         dateRange={dateRange}
-        onDateRangeChange={setDateRange}
+        onDateRangeChange={handleDateRangeChange}
         onRefresh={() => loadDashboard({ isRefresh: true })}
         refreshing={refreshing}
-        lastUpdated={rawData?.generatedAt}
+        lastUpdated={rawData?.lastFetchedAt || rawData?.generatedAt}
       />
 
       {loading ? (

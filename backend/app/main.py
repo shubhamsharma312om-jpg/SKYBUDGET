@@ -10,9 +10,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.analytics import router as analytics_router
+from app.api.bookings import router as bookings_router
 from app.api.budgets import router as budgets_router
 from app.api.database import router as database_router
 from app.api.events import router as events_router
@@ -21,16 +23,11 @@ from app.api.fare import router as fare_router
 from app.api.notifications import router as notifications_router
 from app.api.passengers import router as passengers_router
 from app.api.settings import router as settings_router
-from app.core.config import get_allowed_origins
-from app.db.session import check_database_health, get_session_factory
+from app.core.config import get_allowed_origins, get_tidb_settings
+from app.db.session import get_session_factory
 from app.services.catboost_service import get_prediction_history
 from app.services.settings_notifications_service import _format_inr
-from app.services.travel_service import (
-    list_budgets,
-    list_events,
-    list_expenses,
-    list_passengers,
-)
+from app.services.travel_service import get_dashboard_summary_records
 
 app = FastAPI(
     title="SKYBUDGET FastAPI Backend",
@@ -77,6 +74,7 @@ app.include_router(expenses_router)
 app.include_router(notifications_router)
 app.include_router(settings_router)
 app.include_router(analytics_router)
+app.include_router(bookings_router)
 
 
 @app.get("/")
@@ -125,14 +123,13 @@ def dashboard_summary():
         for item in predictions[:10]
     ]
 
-    status_code, db_health = check_database_health()
-    factory = get_session_factory()
-    if status_code != 200 or not db_health.get("connected") or factory is None:
+    cfg = get_tidb_settings()
+    factory = get_session_factory() if cfg.is_configured else None
+    if not cfg.is_configured or factory is None:
         return {
             "generatedAt": datetime.now(timezone.utc).isoformat(),
             "databaseConnected": False,
-            "databaseMessage": db_health.get("error")
-            or "Operational database for Events, Travellers, Budgets, and Expenses is not yet connected.",
+            "databaseMessage": "Database credentials are not configured in backend environment variables.",
             "events": [],
             "travellers": [],
             "budgets": [],
@@ -143,10 +140,12 @@ def dashboard_summary():
 
     db = factory()
     try:
-        db_events = list_events(db)
-        db_passengers = list_passengers(db)
-        db_budgets = list_budgets(db)
-        db_expenses = list_expenses(db)
+        db.execute(text("SELECT 1")).scalar()
+        summary_data = get_dashboard_summary_records(db)
+        db_events = summary_data["events"]
+        db_passengers = summary_data["passengers"]
+        db_budgets = summary_data["budgets"]
+        db_expenses = summary_data["expenses"]
 
         events_payload = [
             {
@@ -274,7 +273,7 @@ def dashboard_summary():
         return {
             "generatedAt": datetime.now(timezone.utc).isoformat(),
             "databaseConnected": True,
-            "databaseMessage": f"Connected to TiDB database '{db_health.get('database')}'.",
+            "databaseMessage": f"Connected to TiDB database '{cfg.database}'.",
             "events": events_payload,
             "travellers": travellers_payload,
             "budgets": budgets_payload,
