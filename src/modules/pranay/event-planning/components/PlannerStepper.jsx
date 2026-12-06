@@ -37,7 +37,7 @@ export default function PlannerStepper({
   return (
     <nav
       aria-label="Event Planner sections"
-      className="bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] p-3.5"
+      className="bg-gradient-to-b from-[#FFFFFF] to-[#FCFBF8] rounded-2xl border border-[#DFD8CA] p-3.5 shadow-[0_2px_8px_-2px_rgba(20,43,74,0.05)]"
     >
       <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {PLANNER_STEPS.map((step) => {
@@ -56,10 +56,10 @@ export default function PlannerStepper({
                 type="button"
                 onClick={() => onSelectStep(step.id)}
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`w-full h-full text-left rounded-lg border px-3.5 py-2.5 transition-colors cursor-pointer flex items-start gap-2.5 ${
+                className={`w-full h-full text-left rounded-xl border px-3.5 py-2.5 transition-all cursor-pointer flex items-start gap-2.5 ${
                   isCurrent
-                    ? 'border-[#2563EB] bg-[#EFF6FF] text-[#142B4A]'
-                    : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#172033] hover:bg-[#F6F8FC]'
+                    ? 'border-[#2563EB] bg-[#EFF6FF] text-[#142B4A] shadow-xs'
+                    : 'border-[#DFD8CA] bg-[#FFFFFF] text-[#142B4A] hover:bg-[#FAF7EF] hover:border-[#C9C0AE]'
                 }`}
               >
                 <span

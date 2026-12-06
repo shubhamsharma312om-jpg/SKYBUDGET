@@ -34,6 +34,7 @@ import {
   Notification,
 } from '../../../design-system';
 import { formatDate } from '../../../shared/utilities/formatters';
+import CityRoutePreview from '../../../shared/components/CityRoutePreview';
 import {
   formatCatBoostLabel,
   CATBOOST_CITIES,
@@ -392,13 +393,13 @@ export default function BookingFlowPage() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Page Header */}
-      <div className="bg-[#FFFFFF] p-5 sm:p-6 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#FFFFFF] via-[#FCFBF8] to-[#FAF7EF] p-5 sm:p-6 rounded-2xl border border-[#DFD8CA] shadow-[0_2px_8px_-2px_rgba(20,43,74,0.05)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5">
           <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 border border-[#BFDBFE]">
             <Plane className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#172033]">Flight Booking</h1>
+            <h1 className="text-xl font-bold text-[#142B4A]">Flight Booking</h1>
             <p className="text-xs text-[#64748B] mt-1">
               Configure trip &amp; organizer contact, pick preferred seats, set payment details, and generate your receipt.
             </p>
@@ -428,7 +429,7 @@ export default function BookingFlowPage() {
       {/* Section Navigation */}
       <nav
         aria-label="Flight booking workflow sections"
-        className="bg-[#FFFFFF] p-3 rounded-xl border border-[#E2E8F0]"
+        className="bg-gradient-to-b from-[#FFFFFF] to-[#FCFBF8] p-3 rounded-2xl border border-[#DFD8CA]"
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {BOOKING_SECTIONS.map((item) => {
@@ -524,6 +525,13 @@ export default function BookingFlowPage() {
                 onChange={(e) => setDepartureDate(e.target.value)}
               />
             </div>
+
+            {/* Dynamic Route City Landmark Preview */}
+            <CityRoutePreview
+              sourceCity={sourceCity}
+              destinationCity={destinationCity}
+              compact
+            />
 
             {/* Collapsible Additional Flight Information (Collapsed by default) */}
             <div className="rounded-xl border border-[#E2E8F0] overflow-hidden">

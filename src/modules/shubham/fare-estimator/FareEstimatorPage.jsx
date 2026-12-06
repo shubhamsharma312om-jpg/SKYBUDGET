@@ -38,6 +38,7 @@ import {
 import { getCachedSettings } from '../../../services/settingsService';
 import { getStoredData, setStoredData, STORAGE_KEYS } from '../../../services/storageService';
 import { formatDate } from '../../../shared/utilities/formatters';
+import CityRoutePreview from '../../../shared/components/CityRoutePreview';
 import {
   CATBOOST_AIRLINES,
   CATBOOST_CITIES,
@@ -1015,7 +1016,7 @@ export default function FareEstimatorPage() {
       }`}
     >
       {/* HEADER: AI Fare Estimator + CatBoost Connection Status + Recheck Status */}
-      <div className="bg-[#FFFFFF] p-5 sm:p-6 rounded-xl border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#FFFFFF] via-[#FCFBF8] to-[#FAF7EF] p-5 sm:p-6 rounded-2xl border border-[#DFD8CA] shadow-[0_2px_8px_-2px_rgba(20,43,74,0.05)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 border border-[#2563EB]/15">
             <Calculator className="w-6 h-6" aria-hidden="true" />
@@ -1104,9 +1105,9 @@ export default function FareEstimatorPage() {
               {/* 3 Prominent Primary Input Cards */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* 1. Source City */}
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F6F8FC] p-4 space-y-2.5 transition-colors hover:border-[#CBD5E1]">
+                <div className="rounded-xl border border-[#DFD8CA] bg-gradient-to-b from-[#FAF7EF] to-[#FFFFFF] p-4 space-y-2.5 transition-all hover:border-[#2563EB]/45 sb-card-surface">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#142B4A]">
-                    <span className="w-6 h-6 rounded-lg bg-[#EFF6FF] text-[#2563EB] inline-flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-lg bg-[#EFF6FF] border border-[#2563EB]/20 text-[#2563EB] inline-flex items-center justify-center">
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     Origin Hub
@@ -1124,9 +1125,9 @@ export default function FareEstimatorPage() {
                 </div>
 
                 {/* 2. Destination City */}
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F6F8FC] p-4 space-y-2.5 transition-colors hover:border-[#CBD5E1]">
+                <div className="rounded-xl border border-[#DFD8CA] bg-gradient-to-b from-[#FAF7EF] to-[#FFFFFF] p-4 space-y-2.5 transition-all hover:border-[#2563EB]/45 sb-card-surface">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#142B4A]">
-                    <span className="w-6 h-6 rounded-lg bg-[#EFF6FF] text-[#2563EB] inline-flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-lg bg-[#EFF6FF] border border-[#2563EB]/20 text-[#2563EB] inline-flex items-center justify-center">
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     Destination Hub
@@ -1144,9 +1145,9 @@ export default function FareEstimatorPage() {
                 </div>
 
                 {/* 3. Departure Date */}
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F6F8FC] p-4 space-y-2.5 transition-colors hover:border-[#CBD5E1]">
+                <div className="rounded-xl border border-[#DFD8CA] bg-gradient-to-b from-[#FAF7EF] to-[#FFFFFF] p-4 space-y-2.5 transition-all hover:border-[#2563EB]/45 sb-card-surface">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#142B4A]">
-                    <span className="w-6 h-6 rounded-lg bg-[#EFF6FF] text-[#2563EB] inline-flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-lg bg-[#EFF6FF] border border-[#2563EB]/20 text-[#2563EB] inline-flex items-center justify-center">
                       <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     Travel Date
@@ -1168,8 +1169,15 @@ export default function FareEstimatorPage() {
                 </div>
               </div>
 
+              {/* Dynamic City Visual Preview for Selected Route */}
+              <CityRoutePreview
+                sourceCity={sourceCity}
+                destinationCity={destinationCity}
+                compact
+              />
+
               {/* SECTION 2: Collapsible Advanced Travel Preferences (Collapsed by Default) */}
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] overflow-hidden">
+              <div className="rounded-xl border border-[#DFD8CA] bg-[#FFFFFF] overflow-hidden">
                 <button
                   type="button"
                   aria-expanded={advancedOpen}

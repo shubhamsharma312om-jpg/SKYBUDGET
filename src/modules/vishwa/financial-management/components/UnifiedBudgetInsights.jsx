@@ -116,9 +116,9 @@ export default function UnifiedBudgetInsights({ snapshot }) {
                     data={budgetBarData}
                     margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="name" stroke="#64748B" fontSize={11} />
-                    <YAxis stroke="#64748B" fontSize={12} tickFormatter={axisFormatter} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E5DFD2" />
+                    <XAxis dataKey="name" stroke="#5B6B82" fontSize={11} />
+                    <YAxis stroke="#5B6B82" fontSize={12} tickFormatter={axisFormatter} />
                     <Tooltip
                       formatter={(val, name) => [
                         formatINRCurrency(Number(val)),
@@ -126,8 +126,9 @@ export default function UnifiedBudgetInsights({ snapshot }) {
                       ]}
                       labelFormatter={(_l, p) => p?.[0]?.payload?.fullName || _l}
                       contentStyle={{
-                        borderRadius: '10px',
-                        border: '1px solid #E2E8F0',
+                        borderRadius: '12px',
+                        border: '1px solid #DFD8CA',
+                        backgroundColor: '#FCFBF8',
                         fontSize: '12px',
                       }}
                     />

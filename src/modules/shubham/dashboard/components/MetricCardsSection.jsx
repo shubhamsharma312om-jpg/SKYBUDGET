@@ -69,7 +69,7 @@ export default function MetricCardsSection({ metrics }) {
           meta="Sum of allocated travel budgets"
           icon={Wallet}
           iconTone="blue"
-          onClick={() => navigate('/budget')}
+          onClick={() => navigate('/financial-management')}
         />
 
         <MetricCard
@@ -100,7 +100,7 @@ export default function MetricCardsSection({ metrics }) {
           }
           icon={PiggyBank}
           iconTone={metrics.remainingBudget < 0 ? 'error' : 'success'}
-          onClick={() => navigate('/budget')}
+          onClick={() => navigate('/financial-management')}
         />
       </div>
     </section>

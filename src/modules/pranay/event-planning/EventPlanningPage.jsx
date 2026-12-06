@@ -20,7 +20,11 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Film,
 } from 'lucide-react';
+import AmbientVideo from '../../../shared/components/AmbientVideo';
+import CityRoutePreview from '../../../shared/components/CityRoutePreview';
+import { SKYBUDGET_MEDIA } from '../../../shared/constants/mediaAssets';
 import {
   Card,
   Button,
@@ -86,6 +90,7 @@ export default function EventPlanningPage() {
   });
 
   const [activeStepId, setActiveStepId] = useState(1);
+  const [showDestinationShowcase, setShowDestinationShowcase] = useState(true);
 
   // Step 1 — Event Information & Prefilled Flight Details State
   const [travelType, setTravelType] = useState('INDIVIDUAL');
@@ -1059,7 +1064,7 @@ export default function EventPlanningPage() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Page Header */}
-      <div className="bg-[#FFFFFF] p-5 sm:p-6 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#FFFFFF] via-[#FCFBF8] to-[#FAF7EF] p-5 sm:p-6 rounded-2xl border border-[#DFD8CA] shadow-[0_2px_8px_-2px_rgba(20,43,74,0.05)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5">
           <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 border border-[#2563EB]/15">
             <Compass className="w-6 h-6" aria-hidden="true" />
@@ -1083,6 +1088,17 @@ export default function EventPlanningPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {activeStepId === 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={Film}
+              onClick={() => setShowDestinationShowcase((prev) => !prev)}
+            >
+              {showDestinationShowcase ? 'Hide City Reel' : 'Show City Reel'}
+            </Button>
+          )}
           {savedEvent && (
             <Button
               type="button"
@@ -1191,6 +1207,47 @@ export default function EventPlanningPage() {
             </div>
           }
         />
+      )}
+
+      {/* Non-obstructive Indian Destinations Exploration Banner (Step 1) */}
+      {activeStepId === 1 && showDestinationShowcase && (
+        <section
+          aria-label="Indian Destinations Travel Showcase"
+          className="relative overflow-hidden rounded-2xl border border-[#C9C0AE] bg-[#10233E] shadow-[0_10px_28px_-10px_rgba(14,31,54,0.28)] min-h-[148px] sm:min-h-[164px] flex items-center"
+        >
+          <AmbientVideo
+            src={SKYBUDGET_MEDIA.videos.travelPlaces.src}
+            poster={SKYBUDGET_MEDIA.videos.travelPlaces.poster}
+            alt={SKYBUDGET_MEDIA.videos.travelPlaces.alt}
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            preload="metadata"
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-r from-[#0A182B]/90 via-[#142B4A]/72 to-[#142B4A]/35"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1.5 max-w-xl">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FAF8F3]/15 backdrop-blur-md border border-[#FCD34D]/35 text-[10px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+                <Film className="w-3 h-3" aria-hidden="true" />
+                Destination Exploration
+              </span>
+              <h2 className="text-lg sm:text-xl font-bold text-[#FFFFFF] leading-tight">
+                Plan Corporate &amp; Individual Travel Across India
+              </h2>
+              <p className="text-xs text-[#E2E8F0] leading-relaxed">
+                Featured corridors spanning Hyderabad, Bangalore, Delhi, Mumbai, Chennai, and Kolkata — dynamically previewed below as you select your route.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDestinationShowcase(false)}
+              className="self-start sm:self-end text-[11px] font-semibold text-[#FDE68A] hover:text-white bg-[#0A182B]/60 hover:bg-[#0A182B]/85 border border-white/20 px-3 py-1.5 rounded-lg backdrop-blur-sm transition-colors cursor-pointer shrink-0"
+            >
+              Hide Showcase
+            </button>
+          </div>
+        </section>
       )}
 
       {/* 5-Step Progress Stepper */}
@@ -1433,6 +1490,14 @@ export default function EventPlanningPage() {
                       }}
                     />
                   </div>
+
+                  {/* Dynamic City & Route Visual Preview */}
+                  <CityRoutePreview
+                    sourceCity={sourceCity}
+                    destinationCity={destinationCity}
+                    compact
+                    className="mt-2"
+                  />
                 </div>
 
                 {/* Collapsible Flight & Fare Context (Collapsed by default) */}

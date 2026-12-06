@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Card, Button } from '../../../design-system';
 import { formatDate } from '../../../shared/utilities/formatters';
+import { SKYBUDGET_MEDIA } from '../../../shared/constants/mediaAssets';
 import { formatCatBoostLabel } from './fareEstimatorDefaults';
 import { downloadFareReportHtml } from './catboostReportExport';
 
@@ -80,17 +81,17 @@ export default function FareResultCard({
           )}
 
           {/* Primary Fare Banner */}
-          <div className="p-5 bg-[#142B4A] text-[#FFFFFF] rounded-xl text-center space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#BFDBFE]">
+          <div className="relative overflow-hidden p-5 bg-gradient-to-br from-[#0D1E36] via-[#142B4A] to-[#1D3B63] text-[#FFFFFF] rounded-2xl border border-[#FCD34D]/25 shadow-[0_12px_28px_-8px_rgba(14,31,54,0.45)] text-center space-y-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#FDE68A] bg-white/10 px-2.5 py-0.5 rounded-full border border-[#FCD34D]/25">
               <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>AI Predicted Fare · Not a Live Ticket Price</span>
             </div>
 
             <div className="pt-1">
-              <span className="block text-xs font-medium text-[#93C5FD]">
+              <span className="block text-xs font-medium text-[#BAE6FD]">
                 Primary CatBoost Airfare ({predictionResult.currency || 'INR'})
               </span>
-              <div className="text-4xl font-extrabold text-[#FFFFFF] mt-1 tabular-nums">
+              <div className="text-4xl font-extrabold text-[#FFFFFF] mt-1 tabular-nums tracking-tight">
                 {formatINRPrecise(predictionResult.predicted_price)}
               </div>
             </div>
@@ -109,11 +110,11 @@ export default function FareResultCard({
 
           {/* Previous Prediction Comparison Strip (if user previously ran a prediction and switched) */}
           {previousPredictionRef && (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-[#64748B]">
                 <History className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
                 <span>Previous Prediction:</span>
-                <strong className="text-[#172033]">
+                <strong className="text-[#142B4A]">
                   {previousPredictionRef.sourceCity} → {previousPredictionRef.destinationCity}
                 </strong>
                 <span>·</span>
@@ -121,7 +122,7 @@ export default function FareResultCard({
                 <span>·</span>
                 <span>{formatCatBoostLabel(previousPredictionRef.airline)}</span>
               </div>
-              <div className="flex items-center gap-1.5 font-bold text-[#172033] tabular-nums">
+              <div className="flex items-center gap-1.5 font-bold text-[#142B4A] tabular-nums">
                 <span>{formatINRPrecise(previousPredictionRef.predictedPrice)}</span>
                 <ArrowRight className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
                 <span className="text-[#2563EB]">
@@ -132,7 +133,7 @@ export default function FareResultCard({
           )}
 
           {/* Detailed Prediction Breakdown */}
-          <div className="space-y-2 text-xs text-[#172033] bg-[#F6F8FC] p-4 rounded-xl border border-[#E2E8F0]">
+          <div className="space-y-2 text-xs text-[#142B4A] bg-[#FAF7EF] p-4 rounded-xl border border-[#DFD8CA]">
             <div className="flex items-center justify-between py-1.5 border-b border-[#E2E8F0]">
               <span className="text-[#64748B] inline-flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
@@ -253,15 +254,25 @@ export default function FareResultCard({
           </div>
         </div>
       ) : (
-        <div className="py-12 flex flex-col items-center justify-center text-center px-4 text-[#64748B]">
-          <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mb-3">
-            <Sparkles className="w-6 h-6" aria-hidden="true" />
+        <div className="py-5 flex flex-col items-center justify-center text-center px-2 space-y-4 text-[#5B6B82]">
+          <div className="w-full rounded-xl overflow-hidden border border-[#DFD8CA] shadow-xs bg-[#FAF7EF]">
+            <img
+              src={SKYBUDGET_MEDIA.aviation.indiaFlightNetwork.src}
+              alt={SKYBUDGET_MEDIA.aviation.indiaFlightNetwork.alt}
+              loading="lazy"
+              className="w-full h-44 object-cover"
+            />
           </div>
-          <p className="text-sm font-semibold text-[#172033]">Ready for AI Fare Intelligence</p>
-          <p className="text-xs text-[#64748B] mt-1 max-w-sm leading-relaxed">
-            Select Source City, Destination City, and Departure Date, then click{' '}
-            <strong className="text-[#172033]">Predict Fare</strong> to unlock primary prediction, carrier comparison, historical outlook, alternative dates, route intelligence, and model explainability.
-          </p>
+          <div className="flex flex-col items-center">
+            <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#2563EB]/20 text-[#2563EB] flex items-center justify-center mb-2.5">
+              <Sparkles className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <p className="text-sm font-semibold text-[#142B4A]">Ready for AI Fare Intelligence</p>
+            <p className="text-xs text-[#5B6B82] mt-1 max-w-sm leading-relaxed">
+              Select Source City, Destination City, and Departure Date, then click{' '}
+              <strong className="text-[#142B4A]">Predict Fare</strong> to unlock primary prediction, carrier comparison, historical outlook, alternative dates, route intelligence, and model explainability.
+            </p>
+          </div>
         </div>
       )}
     </Card>

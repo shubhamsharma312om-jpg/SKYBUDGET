@@ -524,14 +524,14 @@ export default function FinancialManagementPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-[#FFFFFF] p-5 sm:p-6 rounded-xl border border-[#E2E8F0] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#FFFFFF] via-[#FCFBF8] to-[#FAF7EF] p-5 sm:p-6 rounded-2xl border border-[#DFD8CA] shadow-[0_2px_8px_-2px_rgba(20,43,74,0.05)] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 border border-[#BFDBFE]">
+          <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 border border-[#BFDBFE] shadow-xs">
             <Wallet className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#172033]">Financial Management</h1>
-            <p className="text-xs text-[#64748B] mt-1">
+            <h1 className="text-xl font-bold text-[#142B4A]">Financial Management</h1>
+            <p className="text-xs text-[#5B6B82] mt-1">
               Budgets, spending insights, threshold alerts, and financial performance in INR (₹).
             </p>
           </div>

@@ -7,10 +7,10 @@ import React, { useId } from 'react';
 import { Search } from 'lucide-react';
 
 const BASE_INPUT_CLASSES =
-  'w-full rounded-lg border bg-[#FFFFFF] text-sm text-[#172033] placeholder-[#64748B]/70 transition-colors duration-150 focus:outline-none focus:ring-2 disabled:bg-[#F6F8FC] disabled:text-[#64748B] disabled:cursor-not-allowed';
+  'w-full rounded-xl border bg-[#FFFFFF] text-sm text-[#142B4A] placeholder-[#64748B]/70 transition-all duration-150 focus:outline-none focus:ring-2 disabled:bg-[#FAF7EF] disabled:text-[#64748B] disabled:cursor-not-allowed';
 
 const NORMAL_BORDER_CLASSES =
-  'border-[#E2E8F0] hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/20';
+  'border-[#D8D0C0] hover:border-[#B9B09E] focus:border-[#2563EB] focus:ring-[#2563EB]/20';
 
 const ERROR_BORDER_CLASSES =
   'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20';

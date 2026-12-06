@@ -38,6 +38,7 @@ import {
   SkeletonCard,
 } from '../../../../design-system';
 import CabinSeatMap from '../../../shubham/booking/CabinSeatMap';
+import { SKYBUDGET_MEDIA } from '../../../../shared/constants/mediaAssets';
 import { formatDate } from '../../../../shared/utilities/formatters';
 import {
   AIRLINE_OPTIONS,
@@ -393,11 +394,17 @@ export default function PlannerPassengersStep({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F6F8FC] p-5 text-center space-y-2">
-                  <p className="text-sm font-semibold text-[#172033]">
+                <div className="rounded-2xl border border-dashed border-[#D8D0C0] bg-[#FAF7EF] p-5 flex flex-col items-center text-center space-y-2.5">
+                  <img
+                    src={SKYBUDGET_MEDIA.gifs.airportConcourse.src}
+                    alt={SKYBUDGET_MEDIA.gifs.airportConcourse.alt}
+                    loading="lazy"
+                    className="w-24 h-14 rounded-xl object-cover border border-[#DFD8CA] shadow-xs"
+                  />
+                  <p className="text-sm font-semibold text-[#142B4A]">
                     No passenger selected for this individual trip yet
                   </p>
-                  <p className="text-xs text-[#64748B] max-w-xl mx-auto">
+                  <p className="text-xs text-[#5B6B82] max-w-xl mx-auto">
                     Select one existing passenger from the TiDB directory below, or click{' '}
                     <strong>&ldquo;Create New Passenger&rdquo;</strong> to register a new traveller
                     and assign them immediately.

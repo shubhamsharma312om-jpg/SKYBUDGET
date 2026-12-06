@@ -8,6 +8,7 @@ import { Calendar, ArrowRight, MapPin, Users, ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom';
 import { Card, Button, Badge, EmptyState } from '../../../../design-system';
 import { formatDate } from '../../../../shared/utilities/formatters';
+import { getCityMedia } from '../../../../shared/constants/mediaAssets';
 
 function getStatusVariant(status) {
   const normalized = String(status || 'Planned').toLowerCase();
@@ -45,6 +46,7 @@ export default function UpcomingEventsSection({ events = [] }) {
                 : row.location || row.destination || '—';
             const dateText = formatDate(row.departureDate || row.date) || '—';
             const paxCount = row.travellersCount ?? 0;
+            const cityThumb = getCityMedia(row.destinationCity || row.sourceCity || row.location);
 
             return (
               <div
@@ -58,8 +60,18 @@ export default function UpcomingEventsSection({ events = [] }) {
                     navigate('/events');
                   }
                 }}
-                className="sb-card-elevate rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 cursor-pointer"
+                className="sb-card-elevate rounded-xl border border-[#DFD8CA] bg-gradient-to-r from-[#FFFFFF] to-[#FCFBF8] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 cursor-pointer"
               >
+                {cityThumb && (
+                  <div className="hidden sm:block w-16 h-12 rounded-xl overflow-hidden border border-[#DFD8CA] shrink-0 shadow-xs">
+                    <img
+                      src={cityThumb.image}
+                      alt={cityThumb.alt}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#172033] break-words leading-snug">

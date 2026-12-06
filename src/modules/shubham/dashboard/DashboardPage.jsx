@@ -12,6 +12,7 @@ import {
 } from '../../../services/dashboardService';
 import { getCachedSettings } from '../../../services/settingsService';
 import { getUiState, setUiState } from '../../../services/dataCacheService';
+import DashboardHeroSection from './components/DashboardHeroSection';
 import DashboardHeader from './components/DashboardHeader';
 import MetricCardsSection from './components/MetricCardsSection';
 import FinancialOverviewSection from './components/FinancialOverviewSection';
@@ -85,6 +86,8 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <DashboardHeroSection metrics={viewModel?.metrics || null} />
+
       <DashboardHeader
         dateRange={dateRange}
         onDateRangeChange={handleDateRangeChange}

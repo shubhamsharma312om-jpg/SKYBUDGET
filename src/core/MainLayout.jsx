@@ -54,8 +54,8 @@ export default function MainLayout() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen bg-[#F6F8FC] text-[#172033] flex overflow-x-hidden">
-      {/* Collapsible Desktop Sidebar + Mobile Drawer */}
+    <div className="min-h-screen sb-app-backdrop text-[#142B4A] flex overflow-x-hidden">
+      {/* Collapsible Desktop Sidebar (supports hover-to-expand overlay without shifting content) + Mobile Drawer */}
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
@@ -79,13 +79,13 @@ export default function MainLayout() {
         {/* Page Content Area */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
           {/* Standard Shell Page Context Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-[#E2E8F0] no-print">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-[#DFD8CA] no-print">
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-[#172033] tracking-tight">
+              <h2 className="text-lg font-semibold text-[#142B4A] tracking-tight">
                 {routeMeta.title}
               </h2>
               {routeMeta.description && (
-                <p className="text-xs text-[#64748B] mt-0.5">{routeMeta.description}</p>
+                <p className="text-xs text-[#5B6B82] mt-0.5">{routeMeta.description}</p>
               )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -112,8 +112,8 @@ export default function MainLayout() {
         </main>
 
         {/* Minimal Application Footer */}
-        <footer className="border-t border-[#E2E8F0] bg-[#FFFFFF] px-4 sm:px-6 lg:px-8 py-4 no-print">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-[#64748B]">
+        <footer className="border-t border-[#DFD8CA] bg-[#FCFBF8]/90 px-4 sm:px-6 lg:px-8 py-4 no-print">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-[#5B6B82]">
             <span className="font-semibold text-[#142B4A] tracking-wide">SKYBUDGET</span>
             <span>Intelligent Airfare &amp; Travel Management</span>
           </div>

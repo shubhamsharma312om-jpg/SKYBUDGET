@@ -6,12 +6,14 @@
 import React from 'react';
 
 const VARIANT_CLASSES = {
-  standard: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] sb-card-surface',
+  standard:
+    'bg-gradient-to-b from-[#FFFFFF] to-[#FCFBF8] border-[#DFD8CA] shadow-[0_2px_6px_-1px_rgba(20,43,74,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] sb-card-surface',
   metric:
-    'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] sb-card-elevate group',
+    'bg-gradient-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#FAF7EF]/85 border-[#DFD8CA] shadow-[0_2px_8px_-2px_rgba(20,43,74,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] sb-card-elevate group',
   interactive:
-    'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_2px_rgba(20,43,74,0.04)] sb-card-elevate cursor-pointer focus-within:ring-2 focus-within:ring-[#2563EB]/25 group',
-  chart: 'bg-[#FFFFFF] border-[#E2E8F0] shadow-[0_1px_3px_rgba(20,43,74,0.05)] sb-card-surface',
+    'bg-gradient-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#F4F8FF]/70 border-[#DFD8CA] shadow-[0_2px_8px_-2px_rgba(20,43,74,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] sb-card-elevate cursor-pointer focus-within:ring-2 focus-within:ring-[#2563EB]/25 group',
+  chart:
+    'bg-gradient-to-b from-[#FFFFFF] to-[#FCFBF8] border-[#DFD8CA] shadow-[0_2px_10px_-2px_rgba(20,43,74,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] sb-card-surface',
 };
 
 const PADDING_CLASSES = {
@@ -53,19 +55,19 @@ export default function Card({
 
   return (
     <div
-      className={`rounded-xl border ${variantClass} ${hoverClass} ${paddingClass} ${className}`}
+      className={`rounded-2xl border ${variantClass} ${hoverClass} ${paddingClass} ${className}`}
       {...interactiveProps}
       {...rest}
     >
       {(title || action || subtitle) && (
         <div
           className={`flex items-start justify-between gap-4 mb-4 ${
-            noDivider ? '' : 'pb-3 border-b border-[#E2E8F0]'
+            noDivider ? '' : 'pb-3 border-b border-[#EAE3D5]'
           }`}
         >
           <div className="min-w-0">
             {title && (
-              <h3 className="text-base font-semibold text-[#172033] leading-snug">
+              <h3 className="text-base font-semibold text-[#142B4A] leading-snug tracking-tight">
                 {title}
               </h3>
             )}
@@ -114,15 +116,15 @@ export function MetricCard({
     <Card
       variant={onClick ? 'interactive' : 'metric'}
       onClick={onClick}
-      className={`flex items-center justify-between gap-4 ${className}`}
+      className={`flex items-center justify-between gap-4 relative overflow-hidden ${className}`}
     >
       <div className="min-w-0">
         {label && (
-          <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wider">
+          <p className="text-xs font-semibold text-[#5B6B82] uppercase tracking-wider">
             {label}
           </p>
         )}
-        <div className="text-2xl font-bold text-[#172033] mt-1 tracking-tight">
+        <div className="text-2xl font-bold text-[#142B4A] mt-1 tracking-tight tabular-nums">
           {value}
         </div>
         {(trend || meta) && (
@@ -133,7 +135,7 @@ export function MetricCard({
       </div>
       {Icon && (
         <div
-          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border border-[#DFD8CA]/60 shadow-xs transition-transform duration-200 group-hover:scale-105 ${
             toneClasses[iconTone] || toneClasses.blue
           }`}
         >
