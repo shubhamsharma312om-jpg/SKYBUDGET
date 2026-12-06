@@ -4,81 +4,23 @@
  */
 
 import React from 'react';
-import { Calendar, ArrowRight } from 'lucide-react';
+import { Calendar, ArrowRight, MapPin, Users, ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Card, Button, Badge, DataTable, EmptyState } from '../../../../design-system';
+import { Card, Button, Badge, EmptyState } from '../../../../design-system';
 import { formatDate } from '../../../../shared/utilities/formatters';
+import { getCityMedia } from '../../../../shared/constants/mediaAssets';
+
+function getStatusVariant(status) {
+  const normalized = String(status || 'Planned').toLowerCase();
+  if (normalized === 'completed') return 'success';
+  if (normalized === 'cancelled') return 'error';
+  if (normalized === 'planning') return 'warning';
+  return 'info';
+}
 
 export default function UpcomingEventsSection({ events = [] }) {
   const navigate = useNavigate();
-
-  const columns = [
-    {
-      key: 'name',
-      header: 'Event Name',
-      render: (row) => (
-        <div className="min-w-0">
-          <span className="font-medium text-[#172033] block">{row.name}</span>
-          {row.eventCode && (
-            <span className="text-[11px] font-mono text-[#64748B]">{row.eventCode}</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'eventType',
-      header: 'Event Type',
-      render: (row) => (
-        <span className="text-xs font-medium text-[#64748B]">
-          {row.eventType || row.travelType || '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'route',
-      header: 'Source & Destination',
-      render: (row) => (
-        <span className="text-[#172033] whitespace-nowrap">
-          {row.sourceCity && row.destinationCity
-            ? `${row.sourceCity} → ${row.destinationCity}`
-            : row.location || row.destination || '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'departureDate',
-      header: 'Departure Date',
-      render: (row) => (
-        <span className="text-[#64748B] whitespace-nowrap">
-          {formatDate(row.departureDate || row.date) || '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'travellersCount',
-      header: 'Passengers',
-      align: 'right',
-      render: (row) => (
-        <span className="font-medium text-[#172033]">{row.travellersCount ?? 0}</span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (row) => {
-        const normalized = String(row.status || 'Planned').toLowerCase();
-        const variant =
-          normalized === 'completed'
-            ? 'success'
-            : normalized === 'cancelled'
-            ? 'error'
-            : normalized === 'planning'
-            ? 'warning'
-            : 'info';
-        return <Badge variant={variant}>{row.status || 'Planned'}</Badge>;
-      },
-    },
-  ];
+  const visibleEvents = events.slice(0, 6);
 
   return (
     <Card
@@ -95,12 +37,97 @@ export default function UpcomingEventsSection({ events = [] }) {
         </Button>
       }
     >
-      {events.length > 0 ? (
-        <DataTable
-          columns={columns}
-          data={events.slice(0, 6)}
-          onRowClick={() => navigate('/events')}
-        />
+      {visibleEvents.length > 0 ? (
+        <div className="space-y-3">
+          {visibleEvents.map((row, idx) => {
+            const routeText =
+              row.sourceCity && row.destinationCity
+                ? `${row.sourceCity} → ${row.destinationCity}`
+                : row.location || row.destination || '—';
+            const dateText = formatDate(row.departureDate || row.date) || '—';
+            const paxCount = row.travellersCount ?? 0;
+            const cityThumb = getCityMedia(row.destinationCity || row.sourceCity || row.location);
+
+            return (
+              <div
+                key={row.id || row.eventCode || idx}
+                onClick={() => navigate('/events')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate('/events');
+                  }
+                }}
+                className="sb-card-elevate rounded-xl border border-[#DFD8CA] bg-gradient-to-r from-[#FFFFFF] to-[#FCFBF8] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 cursor-pointer"
+              >
+                {cityThumb && (
+                  <div className="hidden sm:block w-16 h-12 rounded-xl overflow-hidden border border-[#DFD8CA] shrink-0 shadow-xs">
+                    <img
+                      src={cityThumb.image}
+                      alt={cityThumb.alt}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-[#172033] break-words leading-snug">
+                      {row.name}
+                    </span>
+                    {row.eventCode && (
+                      <span className="text-[11px] font-mono font-semibold text-[#142B4A] bg-[#F6F8FC] px-2 py-0.5 rounded border border-[#E2E8F0] shrink-0">
+                        {row.eventCode}
+                      </span>
+                    )}
+                    <Badge variant={getStatusVariant(row.status)} size="sm">
+                      {row.status || 'Planned'}
+                    </Badge>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#172033]">
+                      <MapPin className="w-3.5 h-3.5 text-[#2563EB] shrink-0" aria-hidden="true" />
+                      <span>{routeText}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
+                      <span>{dateText}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Users className="w-3.5 h-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
+                      <span>
+                        {paxCount} {paxCount === 1 ? 'Passenger' : 'Passengers'}
+                      </span>
+                    </span>
+                    {(row.eventType || row.travelType) && (
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569]">
+                        {row.eventType || row.travelType}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    icon={ExternalLink}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/events');
+                    }}
+                  >
+                    Open
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <EmptyState
           icon={Calendar}

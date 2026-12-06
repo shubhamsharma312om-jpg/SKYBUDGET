@@ -6,6 +6,15 @@
 import { apiClient } from './apiClient';
 import { getStoredData, setStoredData, STORAGE_KEYS } from './storageService';
 import { emitNotificationsUpdated } from './notificationsService';
+import {
+  CACHE_TTL,
+  fetchWithCache,
+  getCacheEntry,
+  invalidateCache,
+  setCacheData,
+} from './dataCacheService';
+
+const SETTINGS_CACHE_KEY = 'settings:app';
 
 export const SETTINGS_STORAGE_KEY = 'skybudget_app_settings_v1';
 export const SETTINGS_UPDATED_EVENT = 'skybudget:settings-updated';
@@ -93,14 +102,31 @@ export function cacheSettings(settings) {
   return normalized;
 }
 
-export async function fetchSettings() {
-  const res = await apiClient('/api/settings', { method: 'GET' });
-  const normalized = cacheSettings(res?.settings);
-  return {
-    settings: normalized,
-    updatedAt: res?.updatedAt || null,
-    dataManagement: res?.dataManagement || null,
-  };
+export function getCachedSettingsPayload() {
+  const entry = getCacheEntry(SETTINGS_CACHE_KEY);
+  return entry.hasData ? entry.data : null;
+}
+
+export async function fetchSettings(options = {}) {
+  const { forceRefresh = false } = options || {};
+  const result = await fetchWithCache(
+    SETTINGS_CACHE_KEY,
+    async () => {
+      const res = await apiClient('/api/settings', { method: 'GET' });
+      const normalized = cacheSettings(res?.settings);
+      return {
+        settings: normalized,
+        updatedAt: res?.updatedAt || null,
+        dataManagement: res?.dataManagement || null,
+      };
+    },
+    {
+      ttlMs: CACHE_TTL.SETTINGS,
+      forceRefresh,
+      validate: (r) => Boolean(r && r.settings),
+    }
+  );
+  return result.data;
 }
 
 export async function saveSettings(payload) {
@@ -109,12 +135,15 @@ export async function saveSettings(payload) {
     body: JSON.stringify(payload),
   });
   const normalized = cacheSettings(res?.settings);
-  emitNotificationsUpdated();
-  return {
+  const formatted = {
     settings: normalized,
     updatedAt: res?.updatedAt || null,
     dataManagement: res?.dataManagement || null,
   };
+  setCacheData(SETTINGS_CACHE_KEY, formatted, CACHE_TTL.SETTINGS);
+  invalidateCache(['notifications:']);
+  emitNotificationsUpdated();
+  return formatted;
 }
 
 export async function resetSettings() {
@@ -123,12 +152,15 @@ export async function resetSettings() {
     body: JSON.stringify({}),
   });
   const normalized = cacheSettings(res?.settings);
-  emitNotificationsUpdated();
-  return {
+  const formatted = {
     settings: normalized,
     updatedAt: res?.updatedAt || null,
     dataManagement: res?.dataManagement || null,
   };
+  setCacheData(SETTINGS_CACHE_KEY, formatted, CACHE_TTL.SETTINGS);
+  invalidateCache(['notifications:']);
+  emitNotificationsUpdated();
+  return formatted;
 }
 
 export async function checkFastApiHealth() {

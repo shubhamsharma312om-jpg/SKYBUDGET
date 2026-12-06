@@ -13,6 +13,8 @@ import {
   Trash2,
   UserCheck,
   Receipt,
+  FileText,
+  Sparkles,
 } from 'lucide-react';
 import {
   Modal,
@@ -30,6 +32,7 @@ import {
   getEventStatusVariant,
   normalizeDisplayStatus,
 } from './eventStatusUtils';
+import EventQuotationModal from '../../event-planning/components/EventQuotationModal';
 
 export default function EventDetailsModal({
   isOpen,
@@ -45,6 +48,7 @@ export default function EventDetailsModal({
   const [statusValue, setStatusValue] = useState('Planned');
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState(null);
+  const [quotationModalOpen, setQuotationModalOpen] = useState(false);
 
   const loadDetail = useCallback(async () => {
     if (!event?.id) return;
@@ -66,6 +70,7 @@ export default function EventDetailsModal({
   useEffect(() => {
     if (!isOpen || !event?.id) return;
     setStatusFeedback(null);
+    setQuotationModalOpen(false);
     loadDetail();
   }, [isOpen, event?.id, loadDetail]);
 
@@ -84,6 +89,13 @@ export default function EventDetailsModal({
   };
   const budgets = Array.isArray(active.budgets) ? active.budgets : [];
   const expenses = Array.isArray(active.expenses) ? active.expenses : [];
+  const quotations = Array.isArray(active.quotations) ? active.quotations : [];
+  const plannerMeta = active.planner_metadata || null;
+  const fareSummary =
+    plannerMeta?.fare_summary ||
+    quotations[0]?.snapshot?.fare_breakdown ||
+    quotations[0]?.fare_summary ||
+    null;
 
   const handleStatusSave = async () => {
     if (!active?.id || statusValue === displayStatus) return;
@@ -109,6 +121,7 @@ export default function EventDetailsModal({
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -117,7 +130,17 @@ export default function EventDetailsModal({
       size="xl"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={FileText}
+              onClick={() => setQuotationModalOpen(true)}
+            >
+              {quotations.length > 0
+                ? `Quotations (${quotations.length})`
+                : 'Generate Quotation'}
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -356,6 +379,122 @@ export default function EventDetailsModal({
             )}
           </div>
 
+          {/* Fare Summary & Quotation History */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#142B4A] inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+                Fare Intelligence &amp; Quotation History
+              </h3>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={FileText}
+                onClick={() => setQuotationModalOpen(true)}
+              >
+                {quotations.length > 0
+                  ? `Open Quotation Generator (${quotations.length} Stored)`
+                  : 'Open Quotation Generator'}
+              </Button>
+            </div>
+
+            {fareSummary && Number(fareSummary.finalEstimatedTotal ?? fareSummary.final_estimated_total) > 0 && (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5">
+                  <p className="text-xs text-[#64748B]">Fare Source</p>
+                  <p className="text-xs font-bold text-[#142B4A] mt-1">
+                    {fareSummary.fareSourceType === 'CATBOOST_PREDICTED' ||
+                    fareSummary.active_fare_source === 'CATBOOST'
+                      ? 'CatBoost AI Prediction'
+                      : 'User-Entered Fare'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5">
+                  <p className="text-xs text-[#64748B]">Base Airfare Total</p>
+                  <p className="text-base font-bold text-[#172033] mt-1 tabular-nums">
+                    {formatINR(
+                      fareSummary.estimatedTotalGroupFare ?? fareSummary.estimated_group_fare ?? 0
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5">
+                  <p className="text-xs text-[#64748B]">Total Discounts</p>
+                  <p className="text-base font-bold text-[#16A34A] mt-1 tabular-nums">
+                    -
+                    {formatINR(
+                      fareSummary.appliedDiscountTotal ?? fareSummary.total_discount ?? 0
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5">
+                  <p className="text-xs text-[#64748B]">Final Estimated Airfare</p>
+                  <p className="text-base font-bold text-[#2563EB] mt-1 tabular-nums">
+                    {formatINR(
+                      fareSummary.finalEstimatedTotal ?? fareSummary.final_estimated_total ?? 0
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {quotations.length > 0 ? (
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 space-y-2">
+                <p className="text-xs font-semibold text-[#172033]">
+                  Immutable Quotation Snapshots ({quotations.length})
+                </p>
+                <div className="divide-y divide-[#E2E8F0]">
+                  {quotations.slice(0, 4).map((q) => (
+                    <div
+                      key={q.quotation_ref || q.quotation_reference}
+                      className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-semibold text-[#2563EB]">
+                          {q.quotation_ref || q.quotation_reference} (v{q.version || 1})
+                        </p>
+                        <p className="text-[#64748B]">
+                          Generated {q.generated_at ? new Date(q.generated_at).toLocaleString('en-IN') : '—'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold text-[#172033] tabular-nums">
+                          {formatINR(
+                            q?.snapshot?.budget_breakdown?.total_planned_expenditure ||
+                              q?.snapshot?.budget_breakdown?.total_event_budget ||
+                              q?.budget_summary?.total_planned_expenditure ||
+                              financial.allocated_budget ||
+                              0
+                          )}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setQuotationModalOpen(true)}
+                        >
+                          View / Export PDF
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
+                <span>
+                  No quotation snapshot generated yet for this event. You can generate an A4 PDF or HTML quotation at any time.
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={FileText}
+                  onClick={() => setQuotationModalOpen(true)}
+                >
+                  Generate Quotation
+                </Button>
+              </div>
+            )}
+          </div>
+
           {/* Assigned Passengers & Contact Info */}
           <div className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#142B4A] inline-flex items-center gap-1.5">
@@ -405,5 +544,17 @@ export default function EventDetailsModal({
         </div>
       )}
     </Modal>
+
+    <EventQuotationModal
+      isOpen={quotationModalOpen}
+      onClose={() => {
+        setQuotationModalOpen(false);
+        loadDetail();
+      }}
+      eventRecord={active}
+      initialQuotations={quotations}
+      plannerMetadata={plannerMeta}
+    />
+    </>
   );
 }

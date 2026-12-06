@@ -199,6 +199,19 @@ class PassengerOut(BaseModel):
     updated_at: datetime
 
 
+class EventBudgetPlanIn(BaseModel):
+    budget_name: str | None = Field(default=None, max_length=200)
+    allocated_amount: Decimal = Field(
+        ..., gt=0, le=Decimal("999999999.99"), max_digits=12, decimal_places=2
+    )
+    currency: str = Field(default="INR", min_length=3, max_length=10)
+
+
+class EventQuotationCreate(BaseModel):
+    notes: str | None = Field(default=None, max_length=500)
+    planner_metadata: dict[str, Any] | None = None
+
+
 class EventCreate(BaseModel):
     event_name: str | None = Field(default=None, max_length=200)
     event_type: str | None = Field(default=None, max_length=60)
@@ -217,6 +230,9 @@ class EventCreate(BaseModel):
     passenger: PassengerCreate | None = None
     passengers: list[PassengerCreate] = Field(default_factory=list)
     passenger_ids: list[int] = Field(default_factory=list)
+    event_budget: EventBudgetPlanIn | None = None
+    planner_metadata: dict[str, Any] | None = None
+    generate_initial_quotation: bool = False
 
     @field_validator("source_city", "destination_city")
     @classmethod

@@ -10,11 +10,11 @@ import {
   Calculator,
   CalendarDays,
   Wallet,
-  BarChart3,
   FileText,
   Bell,
   Settings,
   Compass,
+  Ticket,
 } from 'lucide-react';
 
 export const NAVIGATION_SECTIONS = [
@@ -54,6 +54,13 @@ export const NAVIGATION_SECTIONS = [
         description: 'Coordinate traveller directories, manifests, and flight assignments.',
         owner: 'Sai',
       },
+      {
+        name: 'My Bookings',
+        path: '/my-bookings',
+        icon: Ticket,
+        description: 'View persisted flight bookings, seat preferences, QR codes, and receipts.',
+        owner: 'Shubham',
+      },
     ],
   },
   {
@@ -79,17 +86,10 @@ export const NAVIGATION_SECTIONS = [
     title: 'FINANCIAL MANAGEMENT',
     items: [
       {
-        name: 'Budgets',
-        path: '/budget',
+        name: 'Financial Management',
+        path: '/financial-management',
         icon: Wallet,
-        description: 'Monitor corporate travel budgets, allocations, and balances in INR.',
-        owner: 'Vishwa',
-      },
-      {
-        name: 'Financial Analytics',
-        path: '/analytics',
-        icon: BarChart3,
-        description: 'Analyze airfare cost drivers and spending efficiency across routes.',
+        description: 'Unified budgets, spending insights, alerts, and financial performance in INR.',
         owner: 'Vishwa',
       },
     ],
@@ -204,28 +204,30 @@ export const ROUTE_METADATA = {
       { label: 'Fare Calendar', path: '/price-calendar' },
     ],
   },
-  '/budget': {
-    title: 'Budgets',
+  '/financial-management': {
+    title: 'Financial Management',
     section: 'Financial Management',
-    description: 'Monitor corporate travel budgets, allocations, and balances in INR.',
-    breadcrumbs: [{ label: 'Financial Management' }, { label: 'Budgets', path: '/budget' }],
+    description: 'Manage budgets, monitor spending insights, and analyze financial performance in INR.',
+    breadcrumbs: [{ label: 'Financial Management', path: '/financial-management' }],
+  },
+  '/budget': {
+    title: 'Financial Management',
+    section: 'Financial Management',
+    description: 'Manage budgets, monitor spending insights, and analyze financial performance in INR.',
+    breadcrumbs: [{ label: 'Financial Management', path: '/financial-management' }],
   },
   '/analytics': {
-    title: 'Financial Analytics',
+    title: 'Financial Management',
     section: 'Financial Management',
-    description: 'Analyze airfare cost drivers and spending efficiency across routes.',
-    breadcrumbs: [
-      { label: 'Financial Management' },
-      { label: 'Financial Analytics', path: '/analytics' },
-    ],
+    description: 'Manage budgets, monitor spending insights, and analyze financial performance in INR.',
+    breadcrumbs: [{ label: 'Financial Management', path: '/financial-management' }],
   },
   '/analytics/expenditure': {
     title: 'Expenditure Analysis',
     section: 'Financial Management',
     description: 'Detailed audit of travel expenditure by route, airline, and department.',
     breadcrumbs: [
-      { label: 'Financial Management' },
-      { label: 'Financial Analytics', path: '/analytics' },
+      { label: 'Financial Management', path: '/financial-management' },
       { label: 'Expenditure', path: '/analytics/expenditure' },
     ],
   },
@@ -240,6 +242,24 @@ export const ROUTE_METADATA = {
     section: 'System',
     description: 'Operational event reminders, budget threshold alerts, and expense updates.',
     breadcrumbs: [{ label: 'System' }, { label: 'Notifications', path: '/notifications' }],
+  },
+  '/booking': {
+    title: 'Flight Booking Workflow',
+    section: 'Travel Operations',
+    description: 'Configure tickets, seat preferences, organizer details, and booking receipts.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Flight Booking', path: '/booking' },
+    ],
+  },
+  '/my-bookings': {
+    title: 'My Bookings',
+    section: 'Travel Operations',
+    description: 'Manage persisted flight bookings, payment verification, and PDF receipts.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'My Bookings', path: '/my-bookings' },
+    ],
   },
   '/settings': {
     title: 'Settings',

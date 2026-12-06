@@ -51,10 +51,10 @@ export default function TopNav({
   const notifContainerRef = useRef(null);
   const profileContainerRef = useRef(null);
 
-  const loadNotificationsPreview = useCallback(async () => {
+  const loadNotificationsPreview = useCallback(async (forceRefresh = false) => {
     setNotifLoading(true);
     try {
-      const res = await fetchNotifications({ limit: 5, sort: 'newest' });
+      const res = await fetchNotifications({ limit: 5, sort: 'newest' }, { forceRefresh });
       setRecentNotifications(Array.isArray(res?.notifications) ? res.notifications : []);
       setUnreadCount(Number(res?.summary?.unread || 0));
     } catch {
@@ -65,9 +65,9 @@ export default function TopNav({
   }, []);
 
   useEffect(() => {
-    loadNotificationsPreview();
+    loadNotificationsPreview(false);
     const onUpdated = () => {
-      loadNotificationsPreview();
+      loadNotificationsPreview(true);
     };
     window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdated);
     return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdated);
@@ -164,7 +164,7 @@ export default function TopNav({
   };
 
   return (
-    <header className="h-[64px] bg-[#FFFFFF] border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 no-print">
+    <header className="h-[64px] bg-[#FCFBF8]/92 backdrop-blur-md border-b border-[#DFD8CA] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 shadow-[0_1px_4px_rgba(20,43,74,0.04)] no-print">
       {/* Left: Mobile toggle + Page Title & Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -226,7 +226,7 @@ export default function TopNav({
             placeholder="Jump to module..."
             aria-label="Search platform modules"
             aria-expanded={searchFocused}
-            className="w-full pl-9 pr-3 py-1.5 text-sm rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] text-[#172033] placeholder-[#64748B] focus:bg-[#FFFFFF] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition-colors"
+            className="w-full pl-9 pr-3 py-1.5 text-sm rounded-xl border border-[#DFD8CA] bg-[#FFFFFF]/90 text-[#142B4A] placeholder-[#64748B] focus:bg-[#FFFFFF] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition-all"
           />
 
           {searchFocused && (
@@ -311,7 +311,7 @@ export default function TopNav({
             <div
               role="region"
               aria-label="Notifications dropdown"
-              className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_8px_24px_rgba(20,43,74,0.12)] z-40 overflow-hidden"
+              className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_8px_24px_rgba(20,43,74,0.12)] z-40 overflow-hidden sb-panel-enter"
             >
               <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2 bg-[#F8FAFC]">
                 <div className="flex items-center gap-2">
@@ -468,7 +468,7 @@ export default function TopNav({
             <div
               role="menu"
               aria-label="Workspace menu"
-              className="absolute right-0 mt-2 w-60 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_4px_12px_rgba(20,43,74,0.08)] py-2 z-40"
+              className="absolute right-0 mt-2 w-60 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_4px_12px_rgba(20,43,74,0.08)] py-2 z-40 sb-panel-enter"
             >
               <div className="px-3.5 py-2 border-b border-[#E2E8F0]">
                 <p className="text-xs font-semibold text-[#172033]">Local Workspace Session</p>

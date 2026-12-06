@@ -39,7 +39,13 @@ import {
   fetchEvents,
   fetchExpenses,
   fetchPassengers,
+  getCachedBudgets,
+  getCachedDatabaseHealth,
+  getCachedEvents,
+  getCachedExpenses,
+  getCachedPassengers,
 } from '../../../services/travelApiService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import {
   BUDGET_SORT_OPTIONS,
   BUDGET_STATUS_FILTER_OPTIONS,
@@ -67,26 +73,41 @@ const TYPE_FILTER_OPTIONS = [
 ];
 
 export default function BudgetPage() {
-  const [dbHealth, setDbHealth] = useState(null);
-  const [allBudgets, setAllBudgets] = useState([]);
-  const [directoryBudgets, setDirectoryBudgets] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [passengers, setPassengers] = useState([]);
+  const savedUi = useMemo(() => getUiState('budgets', {}), []);
+  const initBudgets = useMemo(() => getCachedBudgets(), []);
+  const initExpenses = useMemo(() => getCachedExpenses(), []);
+  const initEvents = useMemo(() => getCachedEvents(), []);
+  const initPassengers = useMemo(() => getCachedPassengers(), []);
+  const hasWarmCache = initBudgets.hasData;
 
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [dbHealth, setDbHealth] = useState(() => getCachedDatabaseHealth());
+  const [allBudgets, setAllBudgets] = useState(() => (initBudgets.hasData ? initBudgets.data : []));
+  const [directoryBudgets, setDirectoryBudgets] = useState(() =>
+    initBudgets.hasData ? initBudgets.data : []
+  );
+  const [expenses, setExpenses] = useState(() => (initExpenses.hasData ? initExpenses.data : []));
+  const [events, setEvents] = useState(() => (initEvents.hasData ? initEvents.data : []));
+  const [passengers, setPassengers] = useState(() =>
+    initPassengers.hasData ? initPassengers.data : []
+  );
+
+  const [initialLoading, setInitialLoading] = useState(() => !hasWarmCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
   // Search, Filters, Sorting, Pagination
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sortBy, setSortBy] = useState('created_at');
-  const [sortDir, setSortDir] = useState('DESC');
+  const [searchTerm, setSearchTerm] = useState(savedUi.searchTerm || '');
+  const [debouncedSearch, setDebouncedSearch] = useState((savedUi.searchTerm || '').trim());
+  const [typeFilter, setTypeFilter] = useState(savedUi.typeFilter || '');
+  const [statusFilter, setStatusFilter] = useState(savedUi.statusFilter || '');
+  const [sortBy, setSortBy] = useState(savedUi.sortBy || 'created_at');
+  const [sortDir, setSortDir] = useState(savedUi.sortDir || 'DESC');
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setUiState('budgets', { searchTerm, typeFilter, statusFilter, sortBy, sortDir });
+  }, [searchTerm, typeFilter, statusFilter, sortBy, sortDir]);
 
   // Modals
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -116,21 +137,8 @@ export default function BudgetPage() {
     searchTerm.trim() || typeFilter || statusFilter || sortBy !== 'created_at' || sortDir !== 'DESC'
   );
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ forceRefresh = false } = {}) => {
     setError('');
-    const health = await checkDatabaseHealth();
-    setDbHealth(health);
-
-    if (!health.connected) {
-      setAllBudgets([]);
-      setDirectoryBudgets([]);
-      setExpenses([]);
-      setEvents([]);
-      setPassengers([]);
-      setInitialLoading(false);
-      return;
-    }
-
     try {
       const hasQueryModifiers = Boolean(
         filterParams.search ||
@@ -140,27 +148,58 @@ export default function BudgetPage() {
           filterParams.sort_dir !== 'DESC'
       );
 
+      const healthPromise = checkDatabaseHealth({ forceRefresh });
+      const bgBudgetOpts = {
+        forceRefresh,
+        onBackgroundUpdate: (fresh) => {
+          if (Array.isArray(fresh) && !hasQueryModifiers) {
+            setAllBudgets(fresh);
+            setDirectoryBudgets(fresh);
+          }
+        },
+      };
+
       if (hasQueryModifiers) {
-        const [allBudgetRows, filteredBudgetRows, expenseRows, eventRows, passengerRows] =
+        const [health, allBudgetRows, filteredBudgetRows, expenseRows, eventRows, passengerRows] =
           await Promise.all([
-            fetchBudgets(),
-            fetchBudgets(filterParams),
-            fetchExpenses(),
-            fetchEvents(),
-            fetchPassengers(),
+            healthPromise,
+            fetchBudgets({}, bgBudgetOpts),
+            fetchBudgets(filterParams, { forceRefresh }),
+            fetchExpenses({}, { forceRefresh }),
+            fetchEvents({}, { forceRefresh }),
+            fetchPassengers({}, { forceRefresh }),
           ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllBudgets([]);
+          setDirectoryBudgets([]);
+          setExpenses([]);
+          setEvents([]);
+          setPassengers([]);
+          return;
+        }
         setAllBudgets(Array.isArray(allBudgetRows) ? allBudgetRows : []);
         setDirectoryBudgets(Array.isArray(filteredBudgetRows) ? filteredBudgetRows : []);
         setExpenses(Array.isArray(expenseRows) ? expenseRows : []);
         setEvents(Array.isArray(eventRows) ? eventRows : []);
         setPassengers(Array.isArray(passengerRows) ? passengerRows : []);
       } else {
-        const [allBudgetRows, expenseRows, eventRows, passengerRows] = await Promise.all([
-          fetchBudgets(),
-          fetchExpenses(),
-          fetchEvents(),
-          fetchPassengers(),
+        const [health, allBudgetRows, expenseRows, eventRows, passengerRows] = await Promise.all([
+          healthPromise,
+          fetchBudgets({}, bgBudgetOpts),
+          fetchExpenses({}, { forceRefresh }),
+          fetchEvents({}, { forceRefresh }),
+          fetchPassengers({}, { forceRefresh }),
         ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllBudgets([]);
+          setDirectoryBudgets([]);
+          setExpenses([]);
+          setEvents([]);
+          setPassengers([]);
+          return;
+        }
         const budgetList = Array.isArray(allBudgetRows) ? allBudgetRows : [];
         setAllBudgets(budgetList);
         setDirectoryBudgets(budgetList);
@@ -176,7 +215,7 @@ export default function BudgetPage() {
   }, [filterParams]);
 
   useEffect(() => {
-    loadData();
+    loadData({ forceRefresh: false });
   }, [loadData]);
 
   useEffect(() => {
@@ -185,7 +224,7 @@ export default function BudgetPage() {
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
-    await loadData();
+    await loadData({ forceRefresh: true });
     setRefreshing(false);
   };
 

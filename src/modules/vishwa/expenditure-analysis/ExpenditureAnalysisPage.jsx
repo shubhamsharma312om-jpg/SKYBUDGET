@@ -42,7 +42,13 @@ import {
   fetchEvents,
   fetchExpenses,
   fetchPassengers,
+  getCachedBudgets,
+  getCachedDatabaseHealth,
+  getCachedEvents,
+  getCachedExpenses,
+  getCachedPassengers,
 } from '../../../services/travelApiService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import {
   EXPENSE_CATEGORY_OPTIONS,
   EXPENSE_SORT_OPTIONS,
@@ -63,31 +69,68 @@ import ExpenseDeleteModal from './components/ExpenseDeleteModal';
 const PAGE_SIZE = 10;
 
 export default function ExpenditureAnalysisPage() {
-  const [dbHealth, setDbHealth] = useState(null);
-  const [allExpenses, setAllExpenses] = useState([]);
-  const [directoryExpenses, setDirectoryExpenses] = useState([]);
-  const [budgets, setBudgets] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [passengers, setPassengers] = useState([]);
+  const savedUi = useMemo(() => getUiState('expenditure', {}), []);
+  const initExpenses = useMemo(() => getCachedExpenses(), []);
+  const initBudgets = useMemo(() => getCachedBudgets(), []);
+  const initEvents = useMemo(() => getCachedEvents(), []);
+  const initPassengers = useMemo(() => getCachedPassengers(), []);
+  const hasWarmCache = initExpenses.hasData;
 
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [dbHealth, setDbHealth] = useState(() => getCachedDatabaseHealth());
+  const [allExpenses, setAllExpenses] = useState(() =>
+    initExpenses.hasData ? initExpenses.data : []
+  );
+  const [directoryExpenses, setDirectoryExpenses] = useState(() =>
+    initExpenses.hasData ? initExpenses.data : []
+  );
+  const [budgets, setBudgets] = useState(() => (initBudgets.hasData ? initBudgets.data : []));
+  const [events, setEvents] = useState(() => (initEvents.hasData ? initEvents.data : []));
+  const [passengers, setPassengers] = useState(() =>
+    initPassengers.hasData ? initPassengers.data : []
+  );
+
+  const [initialLoading, setInitialLoading] = useState(() => !hasWarmCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [lastAffectedBudgets, setLastAffectedBudgets] = useState([]);
 
   // Filters, Search, Sort, Pagination
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [budgetFilter, setBudgetFilter] = useState('');
-  const [eventFilter, setEventFilter] = useState('');
-  const [passengerFilter, setPassengerFilter] = useState('');
-  const [sortBy, setSortBy] = useState('expense_date');
-  const [sortDir, setSortDir] = useState('DESC');
+  const [searchTerm, setSearchTerm] = useState(savedUi.searchTerm || '');
+  const [debouncedSearch, setDebouncedSearch] = useState((savedUi.searchTerm || '').trim());
+  const [categoryFilter, setCategoryFilter] = useState(savedUi.categoryFilter || '');
+  const [dateFrom, setDateFrom] = useState(savedUi.dateFrom || '');
+  const [dateTo, setDateTo] = useState(savedUi.dateTo || '');
+  const [budgetFilter, setBudgetFilter] = useState(savedUi.budgetFilter || '');
+  const [eventFilter, setEventFilter] = useState(savedUi.eventFilter || '');
+  const [passengerFilter, setPassengerFilter] = useState(savedUi.passengerFilter || '');
+  const [sortBy, setSortBy] = useState(savedUi.sortBy || 'expense_date');
+  const [sortDir, setSortDir] = useState(savedUi.sortDir || 'DESC');
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setUiState('expenditure', {
+      searchTerm,
+      categoryFilter,
+      dateFrom,
+      dateTo,
+      budgetFilter,
+      eventFilter,
+      passengerFilter,
+      sortBy,
+      sortDir,
+    });
+  }, [
+    searchTerm,
+    categoryFilter,
+    dateFrom,
+    dateTo,
+    budgetFilter,
+    eventFilter,
+    passengerFilter,
+    sortBy,
+    sortDir,
+  ]);
 
   // Modals
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -142,21 +185,8 @@ export default function ExpenditureAnalysisPage() {
       sortDir !== 'DESC'
   );
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ forceRefresh = false } = {}) => {
     setError('');
-    const health = await checkDatabaseHealth();
-    setDbHealth(health);
-
-    if (!health.connected) {
-      setAllExpenses([]);
-      setDirectoryExpenses([]);
-      setBudgets([]);
-      setEvents([]);
-      setPassengers([]);
-      setInitialLoading(false);
-      return;
-    }
-
     try {
       const hasQueryModifiers = Boolean(
         filterParams.search ||
@@ -170,27 +200,58 @@ export default function ExpenditureAnalysisPage() {
           filterParams.sort_dir !== 'DESC'
       );
 
+      const healthPromise = checkDatabaseHealth({ forceRefresh });
+      const bgExpOpts = {
+        forceRefresh,
+        onBackgroundUpdate: (fresh) => {
+          if (Array.isArray(fresh) && !hasQueryModifiers) {
+            setAllExpenses(fresh);
+            setDirectoryExpenses(fresh);
+          }
+        },
+      };
+
       if (hasQueryModifiers) {
-        const [allExpRows, filteredExpRows, budgetRows, eventRows, passengerRows] =
+        const [health, allExpRows, filteredExpRows, budgetRows, eventRows, passengerRows] =
           await Promise.all([
-            fetchExpenses(),
-            fetchExpenses(filterParams),
-            fetchBudgets(),
-            fetchEvents(),
-            fetchPassengers(),
+            healthPromise,
+            fetchExpenses({}, bgExpOpts),
+            fetchExpenses(filterParams, { forceRefresh }),
+            fetchBudgets({}, { forceRefresh }),
+            fetchEvents({}, { forceRefresh }),
+            fetchPassengers({}, { forceRefresh }),
           ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllExpenses([]);
+          setDirectoryExpenses([]);
+          setBudgets([]);
+          setEvents([]);
+          setPassengers([]);
+          return;
+        }
         setAllExpenses(Array.isArray(allExpRows) ? allExpRows : []);
         setDirectoryExpenses(Array.isArray(filteredExpRows) ? filteredExpRows : []);
         setBudgets(Array.isArray(budgetRows) ? budgetRows : []);
         setEvents(Array.isArray(eventRows) ? eventRows : []);
         setPassengers(Array.isArray(passengerRows) ? passengerRows : []);
       } else {
-        const [allExpRows, budgetRows, eventRows, passengerRows] = await Promise.all([
-          fetchExpenses(),
-          fetchBudgets(),
-          fetchEvents(),
-          fetchPassengers(),
+        const [health, allExpRows, budgetRows, eventRows, passengerRows] = await Promise.all([
+          healthPromise,
+          fetchExpenses({}, bgExpOpts),
+          fetchBudgets({}, { forceRefresh }),
+          fetchEvents({}, { forceRefresh }),
+          fetchPassengers({}, { forceRefresh }),
         ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllExpenses([]);
+          setDirectoryExpenses([]);
+          setBudgets([]);
+          setEvents([]);
+          setPassengers([]);
+          return;
+        }
         const expList = Array.isArray(allExpRows) ? allExpRows : [];
         setAllExpenses(expList);
         setDirectoryExpenses(expList);
@@ -206,7 +267,7 @@ export default function ExpenditureAnalysisPage() {
   }, [filterParams]);
 
   useEffect(() => {
-    loadData();
+    loadData({ forceRefresh: false });
   }, [loadData]);
 
   useEffect(() => {
@@ -225,7 +286,7 @@ export default function ExpenditureAnalysisPage() {
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
-    await loadData();
+    await loadData({ forceRefresh: true });
     setRefreshing(false);
   };
 

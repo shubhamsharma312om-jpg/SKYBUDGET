@@ -33,38 +33,38 @@ export default function FinancialOverviewSection({ metrics, chartData }) {
           variant="outline"
           size="sm"
           icon={BarChart3}
-          onClick={() => navigate('/analytics')}
+          onClick={() => navigate('/financial-management')}
         >
-          View Financial Analytics
+          Open Financial Management
         </Button>
       }
     >
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3">
-          <span className="text-[11px] font-medium text-[#64748B] block">Allocated Budget</span>
-          <span className="text-base font-bold text-[#172033] mt-0.5 block">
+        <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-3">
+          <span className="text-[11px] font-medium text-[#5B6B82] block">Allocated Budget</span>
+          <span className="text-base font-bold text-[#142B4A] mt-0.5 block tabular-nums">
             {formatINR(metrics.totalBudget)}
           </span>
         </div>
-        <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3">
-          <span className="text-[11px] font-medium text-[#64748B] block">Actual Expenditure</span>
-          <span className="text-base font-bold text-[#2563EB] mt-0.5 block">
+        <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-3">
+          <span className="text-[11px] font-medium text-[#5B6B82] block">Actual Expenditure</span>
+          <span className="text-base font-bold text-[#2563EB] mt-0.5 block tabular-nums">
             {formatINR(metrics.totalExpenditure)}
           </span>
         </div>
-        <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3">
-          <span className="text-[11px] font-medium text-[#64748B] block">Remaining Balance</span>
+        <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-3">
+          <span className="text-[11px] font-medium text-[#5B6B82] block">Remaining Balance</span>
           <span
-            className={`text-base font-bold mt-0.5 block ${
+            className={`text-base font-bold mt-0.5 block tabular-nums ${
               metrics.remainingBudget < 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
             }`}
           >
             {formatINR(metrics.remainingBudget)}
           </span>
         </div>
-        <div className="rounded-lg border border-[#E2E8F0] bg-[#F6F8FC] p-3">
-          <span className="text-[11px] font-medium text-[#64748B] block">Budget Utilization</span>
-          <span className="text-base font-bold text-[#172033] mt-0.5 block">
+        <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-3">
+          <span className="text-[11px] font-medium text-[#5B6B82] block">Budget Utilization</span>
+          <span className="text-base font-bold text-[#142B4A] mt-0.5 block tabular-nums">
             {metrics.totalBudget > 0 ? `${metrics.utilizationPct}%` : '0%'}
           </span>
         </div>
@@ -102,8 +102,8 @@ export default function FinancialOverviewSection({ metrics, chartData }) {
           icon={Wallet}
           title="No budget or expenditure records available"
           description="Budget utilization charts will render automatically once real budget allocations or travel expenses are recorded."
-          actionLabel="Manage Budgets"
-          onAction={() => navigate('/budget')}
+          actionLabel="Open Financial Management"
+          onAction={() => navigate('/financial-management')}
         />
       )}
     </ChartContainer>

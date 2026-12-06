@@ -31,7 +31,13 @@ import {
   SkeletonTable,
 } from '../../../design-system';
 import { formatDate } from '../../../shared/utilities/formatters';
-import { checkDatabaseHealth, fetchPassengers } from '../../../services/travelApiService';
+import {
+  checkDatabaseHealth,
+  fetchPassengers,
+  getCachedDatabaseHealth,
+  getCachedPassengers,
+} from '../../../services/travelApiService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import PassengerMetricsSection from './components/PassengerMetricsSection';
 import PassengerFormModal from './components/PassengerFormModal';
 import PassengerProfileModal from './components/PassengerProfileModal';
@@ -55,24 +61,43 @@ const SORT_OPTIONS = [
 ];
 
 export default function TravellersPage() {
-  const [dbHealth, setDbHealth] = useState(null);
-  const [allPassengers, setAllPassengers] = useState([]);
-  const [directoryPassengers, setDirectoryPassengers] = useState([]);
+  const savedUi = useMemo(() => getUiState('travellers', {}), []);
+  const initialPaxCache = useMemo(() => getCachedPassengers(), []);
+  const hasWarmCache = initialPaxCache.hasData;
 
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [dbHealth, setDbHealth] = useState(() => getCachedDatabaseHealth());
+  const [allPassengers, setAllPassengers] = useState(() =>
+    initialPaxCache.hasData ? initialPaxCache.data : []
+  );
+  const [directoryPassengers, setDirectoryPassengers] = useState(() =>
+    initialPaxCache.hasData ? initialPaxCache.data : []
+  );
+
+  const [initialLoading, setInitialLoading] = useState(() => !hasWarmCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
   // Search, Filter & Sort state
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [airlineFilter, setAirlineFilter] = useState('');
-  const [classFilter, setClassFilter] = useState('');
-  const [participationFilter, setParticipationFilter] = useState('');
-  const [sortBy, setSortBy] = useState('created_at');
-  const [sortDir, setSortDir] = useState('DESC');
+  const [searchTerm, setSearchTerm] = useState(savedUi.searchTerm || '');
+  const [debouncedSearch, setDebouncedSearch] = useState((savedUi.searchTerm || '').trim());
+  const [airlineFilter, setAirlineFilter] = useState(savedUi.airlineFilter || '');
+  const [classFilter, setClassFilter] = useState(savedUi.classFilter || '');
+  const [participationFilter, setParticipationFilter] = useState(savedUi.participationFilter || '');
+  const [sortBy, setSortBy] = useState(savedUi.sortBy || 'created_at');
+  const [sortDir, setSortDir] = useState(savedUi.sortDir || 'DESC');
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setUiState('travellers', {
+      searchTerm,
+      airlineFilter,
+      classFilter,
+      participationFilter,
+      sortBy,
+      sortDir,
+    });
+  }, [searchTerm, airlineFilter, classFilter, participationFilter, sortBy, sortDir]);
 
   // Modals
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -103,18 +128,8 @@ export default function TravellersPage() {
     searchTerm.trim() || airlineFilter || classFilter || participationFilter
   );
 
-  const loadAllData = useCallback(async () => {
+  const loadAllData = useCallback(async ({ forceRefresh = false } = {}) => {
     setError('');
-    const health = await checkDatabaseHealth();
-    setDbHealth(health);
-
-    if (!health.connected) {
-      setAllPassengers([]);
-      setDirectoryPassengers([]);
-      setInitialLoading(false);
-      return;
-    }
-
     try {
       const needsFilteredQuery = Boolean(
         filterParams.search ||
@@ -125,15 +140,42 @@ export default function TravellersPage() {
           filterParams.sort_dir !== 'DESC'
       );
 
+      const healthPromise = checkDatabaseHealth({ forceRefresh });
+      const reqOpts = {
+        forceRefresh,
+        onBackgroundUpdate: (fresh) => {
+          if (Array.isArray(fresh) && !needsFilteredQuery) {
+            setAllPassengers(fresh);
+            setDirectoryPassengers(fresh);
+          }
+        },
+      };
+
       if (needsFilteredQuery) {
-        const [allList, filteredList] = await Promise.all([
-          fetchPassengers(),
-          fetchPassengers(filterParams),
+        const [health, allList, filteredList] = await Promise.all([
+          healthPromise,
+          fetchPassengers({}, reqOpts),
+          fetchPassengers(filterParams, { forceRefresh }),
         ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllPassengers([]);
+          setDirectoryPassengers([]);
+          return;
+        }
         setAllPassengers(Array.isArray(allList) ? allList : []);
         setDirectoryPassengers(Array.isArray(filteredList) ? filteredList : []);
       } else {
-        const allList = await fetchPassengers();
+        const [health, allList] = await Promise.all([
+          healthPromise,
+          fetchPassengers({}, reqOpts),
+        ]);
+        setDbHealth(health);
+        if (!health.connected) {
+          setAllPassengers([]);
+          setDirectoryPassengers([]);
+          return;
+        }
         const normalized = Array.isArray(allList) ? allList : [];
         setAllPassengers(normalized);
         setDirectoryPassengers(normalized);
@@ -146,7 +188,7 @@ export default function TravellersPage() {
   }, [filterParams]);
 
   useEffect(() => {
-    loadAllData();
+    loadAllData({ forceRefresh: false });
   }, [loadAllData]);
 
   useEffect(() => {
@@ -155,7 +197,7 @@ export default function TravellersPage() {
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
-    await loadAllData();
+    await loadAllData({ forceRefresh: true });
     setRefreshing(false);
   };
 

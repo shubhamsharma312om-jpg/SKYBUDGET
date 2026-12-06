@@ -50,14 +50,14 @@ export default function Modal({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`w-full ${sizeClass} rounded-2xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-[0_12px_28px_rgba(20,43,74,0.12)] overflow-hidden ${className}`}
+        className={`w-full ${sizeClass} rounded-2xl bg-gradient-to-b from-[#FFFFFF] to-[#FCFBF8] border border-[#DFD8CA] shadow-[0_20px_48px_-8px_rgba(14,31,54,0.28)] overflow-hidden sb-panel-enter ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {(title || onClose) && (
-          <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-start justify-between gap-4">
+          <div className="px-6 py-4 bg-[#FAF7EF]/70 border-b border-[#EAE3D5] flex items-start justify-between gap-4">
             <div className="min-w-0">
               {title && (
-                <h2 id={titleId} className="text-base font-semibold text-[#172033]">
+                <h2 id={titleId} className="text-base font-semibold text-[#142B4A]">
                   {title}
                 </h2>
               )}
@@ -68,7 +68,7 @@ export default function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#172033] hover:bg-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#142B4A] hover:bg-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -79,7 +79,7 @@ export default function Modal({
         <div className="px-6 py-5 max-h-[75vh] overflow-y-auto">{children}</div>
 
         {footer && (
-          <div className="px-6 py-3.5 bg-[#F6F8FC] border-t border-[#E2E8F0] flex items-center justify-end gap-3">
+          <div className="px-6 py-3.5 bg-[#FAF7EF] border-t border-[#EAE3D5] flex items-center justify-end gap-3">
             {footer}
           </div>
         )}

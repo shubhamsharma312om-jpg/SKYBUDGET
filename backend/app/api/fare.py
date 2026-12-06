@@ -27,8 +27,20 @@ async def get_fare_model_info():
 
 
 @router.post("/predict")
-async def predict_fare(payload: CatBoostFlightInput):
-    return await request_catboost_prediction(payload)
+async def predict_fare(
+    payload: CatBoostFlightInput,
+    record_history: bool = True,
+    departure_date: str | None = None,
+    booking_date: str | None = None,
+    origin: str = "primary",
+):
+    return await request_catboost_prediction(
+        payload,
+        record_history=record_history,
+        departure_date=departure_date,
+        booking_date=booking_date,
+        prediction_origin=origin,
+    )
 
 
 @router.get("/history")

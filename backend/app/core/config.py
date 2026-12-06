@@ -136,3 +136,44 @@ def get_tidb_settings() -> TiDBSettings:
         database_url_raw=database_url or None,
     )
 
+
+@dataclass(frozen=True)
+class PaymentGatewaySettings:
+    provider: str | None
+    razorpay_key_id: str | None
+    razorpay_key_secret: str | None
+    merchant_upi_id: str | None = None
+
+    @property
+    def is_razorpay_configured(self) -> bool:
+        return bool(self.razorpay_key_id and self.razorpay_key_secret)
+
+    @property
+    def is_configured(self) -> bool:
+        if self.provider == "razorpay":
+            return self.is_razorpay_configured
+        return self.is_razorpay_configured
+
+
+def get_payment_gateway_settings() -> PaymentGatewaySettings:
+    raw_provider = (os.getenv("PAYMENT_PROVIDER") or "").strip().lower()
+    provider = None if _is_placeholder(raw_provider) else raw_provider
+
+    raw_rzp_id = (os.getenv("RAZORPAY_KEY_ID") or "").strip()
+    raw_rzp_secret = (os.getenv("RAZORPAY_KEY_SECRET") or "").strip()
+    raw_upi = (os.getenv("MERCHANT_UPI_ID") or os.getenv("SKYBUDGET_MERCHANT_UPI_ID") or "").strip()
+
+    rzp_id = None if _is_placeholder(raw_rzp_id) else raw_rzp_id
+    rzp_secret = None if _is_placeholder(raw_rzp_secret) else raw_rzp_secret
+    merchant_upi_id = None if _is_placeholder(raw_upi) else raw_upi
+
+    if not provider and rzp_id and rzp_secret:
+        provider = "razorpay"
+
+    return PaymentGatewaySettings(
+        provider=provider,
+        razorpay_key_id=rzp_id,
+        razorpay_key_secret=rzp_secret,
+        merchant_upi_id=merchant_upi_id,
+    )
+

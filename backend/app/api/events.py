@@ -8,13 +8,20 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.schemas.travel import EventCreate, EventPassengerAssignRequest, EventUpdate
+from app.schemas.travel import (
+    EventCreate,
+    EventPassengerAssignRequest,
+    EventQuotationCreate,
+    EventUpdate,
+)
 from app.services.travel_service import (
     assign_passengers_to_event,
     create_event,
+    create_event_quotation,
     delete_event,
     get_event_by_id,
     list_event_passengers,
+    list_event_quotations,
     list_events,
     remove_passenger_from_event,
     update_event,
@@ -81,3 +88,17 @@ def post_event_passengers(
 @router.delete("/{event_id}/passengers/{passenger_id}")
 def delete_event_passenger(event_id: int, passenger_id: int, db: Session = Depends(get_db)):
     return remove_passenger_from_event(db, event_id, passenger_id)
+
+
+@router.get("/{event_id}/quotations")
+def get_event_quotations(event_id: int, db: Session = Depends(get_db)):
+    return list_event_quotations(db, event_id)
+
+
+@router.post("/{event_id}/quotations", status_code=status.HTTP_201_CREATED)
+def post_event_quotation(
+    event_id: int,
+    payload: EventQuotationCreate | None = None,
+    db: Session = Depends(get_db),
+):
+    return create_event_quotation(db, event_id, payload)

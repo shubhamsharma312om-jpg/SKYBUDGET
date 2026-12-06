@@ -14,6 +14,8 @@ import {
   PriceCalendarPage,
   NotificationsPage,
   SettingsPage,
+  BookingFlowPage,
+  MyBookingsPage,
 } from '../modules/shubham';
 
 // Pranay's Module Exports
@@ -31,11 +33,10 @@ import {
 } from '../modules/sai';
 
 // Vishwa's Module Exports
-import { 
-  BudgetPage, 
-  AnalyticsPage, 
-  ExpenditureAnalysisPage, 
-  ReportsPage 
+import {
+  FinancialManagementPage,
+  ExpenditureAnalysisPage,
+  ReportsPage,
 } from '../modules/vishwa';
 
 export default function AppRouter() {
@@ -53,14 +54,17 @@ export default function AppRouter() {
           <Route path="/travellers" element={<TravellersPage />} />
           <Route path="/travellers/manifest" element={<TravellerManifestPage />} />
           <Route path="/travellers/assignments" element={<TravelAssignmentsPage />} />
+          <Route path="/booking" element={<BookingFlowPage />} />
+          <Route path="/my-bookings" element={<MyBookingsPage />} />
 
           {/* Airfare Intelligence */}
           <Route path="/fare-estimator" element={<FareEstimatorPage />} />
           <Route path="/price-calendar" element={<PriceCalendarPage />} />
 
           {/* Financial Management */}
-          <Route path="/budget" element={<BudgetPage />} />
-          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/financial-management" element={<FinancialManagementPage />} />
+          <Route path="/budget" element={<FinancialManagementPage />} />
+          <Route path="/analytics" element={<FinancialManagementPage />} />
           <Route path="/analytics/expenditure" element={<ExpenditureAnalysisPage />} />
           <Route path="/reports" element={<ReportsPage />} />
 

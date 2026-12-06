@@ -25,7 +25,13 @@ import {
   fetchExpenses,
   fetchEvents,
   fetchPassengers,
+  getCachedBudgets,
+  getCachedDatabaseHealth,
+  getCachedEvents,
+  getCachedExpenses,
+  getCachedPassengers,
 } from '../../../services/travelApiService';
+import { getUiState, setUiState } from '../../../services/dataCacheService';
 import EventDetailsModal from '../../pranay/events/components/EventDetailsModal';
 import {
   extractAvailableYears,
@@ -57,41 +63,62 @@ const INITIAL_FILTERS = {
 
 export default function AnalyticsPage() {
   const navigate = useNavigate();
+  const savedUi = useMemo(() => getUiState('analytics', {}), []);
+  const initBudgets = useMemo(() => getCachedBudgets(), []);
+  const initExpenses = useMemo(() => getCachedExpenses(), []);
+  const initEvents = useMemo(() => getCachedEvents(), []);
+  const initPassengers = useMemo(() => getCachedPassengers(), []);
+  const hasWarmCache = initBudgets.hasData && initExpenses.hasData;
 
-  const [dbHealth, setDbHealth] = useState(null);
-  const [budgets, setBudgets] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [passengers, setPassengers] = useState([]);
+  const [dbHealth, setDbHealth] = useState(() => getCachedDatabaseHealth());
+  const [budgets, setBudgets] = useState(() => (initBudgets.hasData ? initBudgets.data : []));
+  const [expenses, setExpenses] = useState(() => (initExpenses.hasData ? initExpenses.data : []));
+  const [events, setEvents] = useState(() => (initEvents.hasData ? initEvents.data : []));
+  const [passengers, setPassengers] = useState(() =>
+    initPassengers.hasData ? initPassengers.data : []
+  );
 
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(() => !hasWarmCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [filters, setFilters] = useState(() => savedUi.filters || INITIAL_FILTERS);
   const [selectedEvent, setSelectedEvent] = useState(null);
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    setUiState('analytics', { filters });
+  }, [filters]);
+
+  const loadData = useCallback(async ({ forceRefresh = false } = {}) => {
     setError('');
-    const health = await checkDatabaseHealth();
-    setDbHealth(health);
-
-    if (!health.connected) {
-      setBudgets([]);
-      setExpenses([]);
-      setEvents([]);
-      setPassengers([]);
-      setInitialLoading(false);
-      return;
-    }
-
     try {
-      const [budgetRows, expenseRows, eventRows, passengerRows] = await Promise.all([
-        fetchBudgets(),
-        fetchExpenses(),
-        fetchEvents(),
-        fetchPassengers(),
+      const [health, budgetRows, expenseRows, eventRows, passengerRows] = await Promise.all([
+        checkDatabaseHealth({ forceRefresh }),
+        fetchBudgets({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setBudgets(fresh),
+        }),
+        fetchExpenses({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setExpenses(fresh),
+        }),
+        fetchEvents({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setEvents(fresh),
+        }),
+        fetchPassengers({}, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => Array.isArray(fresh) && setPassengers(fresh),
+        }),
       ]);
+      setDbHealth(health);
+      if (!health.connected) {
+        setBudgets([]);
+        setExpenses([]);
+        setEvents([]);
+        setPassengers([]);
+        return;
+      }
       setBudgets(Array.isArray(budgetRows) ? budgetRows : []);
       setExpenses(Array.isArray(expenseRows) ? expenseRows : []);
       setEvents(Array.isArray(eventRows) ? eventRows : []);
@@ -104,12 +131,12 @@ export default function AnalyticsPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData({ forceRefresh: false });
   }, [loadData]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
-    await loadData();
+    await loadData({ forceRefresh: true });
     setRefreshing(false);
   };
 

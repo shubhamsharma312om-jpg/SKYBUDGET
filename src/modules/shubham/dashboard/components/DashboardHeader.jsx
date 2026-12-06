@@ -8,6 +8,7 @@ import { CalendarDays, RefreshCw, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Select } from '../../../../design-system';
 import { DATE_RANGE_OPTIONS } from '../../../../services/dashboardService';
+import { formatLastUpdatedLabel } from '../../../../services/dataCacheService';
 
 export default function DashboardHeader({
   dateRange,
@@ -26,26 +27,26 @@ export default function DashboardHeader({
   });
 
   return (
-    <div className="bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-[0_1px_2px_rgba(20,43,74,0.04)]">
+    <div className="bg-gradient-to-r from-[#FFFFFF] via-[#FCFBF8] to-[#FAF7EF] rounded-2xl border border-[#DFD8CA] px-5 py-4 sm:px-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-[0_2px_8px_-2px_rgba(20,43,74,0.05),inset_0_1px_0_rgba(255,255,255,0.9)]">
       <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#172033] tracking-tight">
-          Dashboard
-        </h1>
-        <p className="text-sm text-[#64748B] mt-0.5">
-          Overview of your travel operations and financial activity.
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#64748B]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-base sm:text-lg font-bold text-[#142B4A] tracking-tight">
+            Executive Command Overview
+          </h2>
+          {refreshing && (
+            <span className="text-[11px] text-[#2563EB] font-medium px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#2563EB]/20">
+              Syncing…
+            </span>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[#5B6B82]">
           <span className="inline-flex items-center gap-1.5">
             <CalendarDays className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
             <span>{formattedToday}</span>
           </span>
           {lastUpdated && (
             <span className="text-[11px] text-[#64748B]">
-              · Updated{' '}
-              {new Date(lastUpdated).toLocaleTimeString('en-IN', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              · {formatLastUpdatedLabel(lastUpdated) || 'Synced'}
             </span>
           )}
         </div>

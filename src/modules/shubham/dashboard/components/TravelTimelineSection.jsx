@@ -8,6 +8,7 @@ import { MapPin, CalendarClock, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Card, Badge, EmptyState } from '../../../../design-system';
 import { formatDate } from '../../../../shared/utilities/formatters';
+import { SKYBUDGET_MEDIA } from '../../../../shared/constants/mediaAssets';
 
 export default function TravelTimelineSection({ upcomingEvents = [] }) {
   const navigate = useNavigate();
@@ -68,11 +69,27 @@ export default function TravelTimelineSection({ upcomingEvents = [] }) {
           })}
         </ol>
       ) : (
-        <EmptyState
-          icon={CalendarClock}
-          title="No upcoming travel dates"
-          description="Chronological event departure milestones will appear here once upcoming events are recorded."
-        />
+        <div className="space-y-3">
+          <div className="rounded-xl overflow-hidden border border-[#DFD8CA] bg-[#FAF7EF] flex items-center gap-3 p-3">
+            <img
+              src={SKYBUDGET_MEDIA.gifs.flightClouds.src}
+              alt={SKYBUDGET_MEDIA.gifs.flightClouds.alt}
+              loading="lazy"
+              className="w-20 h-12 rounded-lg object-cover border border-[#DFD8CA] shrink-0"
+            />
+            <div className="min-w-0 text-left">
+              <p className="text-xs font-semibold text-[#142B4A]">Clear Flight Schedule</p>
+              <p className="text-[11px] text-[#5B6B82]">
+                Chronological departures appear once upcoming events are scheduled.
+              </p>
+            </div>
+          </div>
+          <EmptyState
+            icon={CalendarClock}
+            title="No upcoming travel dates"
+            description="Plan an event to start tracking departures along your corporate timeline."
+          />
+        </div>
       )}
     </Card>
   );

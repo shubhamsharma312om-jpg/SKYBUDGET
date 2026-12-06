@@ -7,7 +7,7 @@ import React from 'react';
 
 export function Table({ children, className = '', ...rest }) {
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-[#E2E8F0] bg-[#FFFFFF]">
+    <div className="w-full overflow-x-auto rounded-2xl border border-[#DFD8CA] bg-[#FFFFFF] shadow-[0_1px_3px_rgba(20,43,74,0.04)]">
       <table className={`w-full text-left border-collapse ${className}`} {...rest}>
         {children}
       </table>
@@ -17,7 +17,7 @@ export function Table({ children, className = '', ...rest }) {
 
 export function TableHead({ children, className = '' }) {
   return (
-    <thead className={`bg-[#F6F8FC] border-b border-[#E2E8F0] ${className}`}>
+    <thead className={`bg-[#FAF7EF] border-b border-[#DFD8CA] ${className}`}>
       {children}
     </thead>
   );
@@ -25,7 +25,7 @@ export function TableHead({ children, className = '' }) {
 
 export function TableBody({ children, className = '' }) {
   return (
-    <tbody className={`divide-y divide-[#E2E8F0] text-sm text-[#172033] ${className}`}>
+    <tbody className={`divide-y divide-[#EAE3D5] text-sm text-[#142B4A] ${className}`}>
       {children}
     </tbody>
   );
@@ -48,7 +48,7 @@ export function TableRow({ children, onClick, className = '' }) {
 
   return (
     <tr
-      className={`transition-colors duration-150 hover:bg-[#F6F8FC]/80 ${
+      className={`transition-colors duration-150 hover:bg-[#EFF6FF]/50 ${
         onClick ? 'cursor-pointer focus:outline-none focus-visible:bg-[#EFF6FF]' : ''
       } ${className}`}
       {...interactiveProps}

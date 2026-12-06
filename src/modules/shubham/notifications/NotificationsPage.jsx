@@ -40,6 +40,7 @@ import {
   NOTIFICATION_SORT_OPTIONS,
   NOTIFICATIONS_UPDATED_EVENT,
   fetchNotifications,
+  getCachedNotifications,
   markNotificationRead,
   markAllNotificationsRead,
   deleteNotification,
@@ -131,23 +132,36 @@ function getEntityDestination(entityType) {
 export default function NotificationsPage() {
   const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState([]);
-  const [summary, setSummary] = useState({
-    total: 0,
-    unread: 0,
-    event_reminders: 0,
-    budget_alerts: 0,
-    expense_alerts: 0,
-    status_updates: 0,
-    travel_updates: 0,
+  const initialCached = getCachedNotifications({
+    category: 'all',
+    status: 'all',
+    sort: 'newest',
   });
-  const [preferences, setPreferences] = useState(null);
+  const [notifications, setNotifications] = useState(() =>
+    initialCached.hasData ? initialCached.data.notifications : []
+  );
+  const [summary, setSummary] = useState(() =>
+    initialCached.hasData && initialCached.data.summary
+      ? initialCached.data.summary
+      : {
+          total: 0,
+          unread: 0,
+          event_reminders: 0,
+          budget_alerts: 0,
+          expense_alerts: 0,
+          status_updates: 0,
+          travel_updates: 0,
+        }
+  );
+  const [preferences, setPreferences] = useState(() =>
+    initialCached.hasData ? initialCached.data.preferences || null : null
+  );
 
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('newest');
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCached.hasData);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [actionBusyId, setActionBusyId] = useState(null);
@@ -155,24 +169,37 @@ export default function NotificationsPage() {
   const [feedback, setFeedback] = useState(null);
 
   const loadData = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) {
+    async ({ silent = false, forceRefresh = false } = {}) => {
+      const params = {
+        category: categoryFilter,
+        status: statusFilter,
+        sort: sortOrder,
+      };
+      const hasCached = getCachedNotifications(params).hasData;
+      if (silent || hasCached) {
         setRefreshing(true);
       } else {
         setLoading(true);
       }
       setError(null);
       try {
-        const res = await fetchNotifications({
-          category: categoryFilter,
-          status: statusFilter,
-          sort: sortOrder,
+        const res = await fetchNotifications(params, {
+          forceRefresh,
+          onBackgroundUpdate: (fresh) => {
+            if (!fresh) return;
+            setNotifications(Array.isArray(fresh.notifications) ? fresh.notifications : []);
+            if (fresh.summary) setSummary(fresh.summary);
+            if (fresh.preferences) setPreferences(fresh.preferences);
+            setRefreshing(false);
+          },
         });
         setNotifications(Array.isArray(res?.notifications) ? res.notifications : []);
         if (res?.summary) setSummary(res.summary);
         if (res?.preferences) setPreferences(res.preferences);
       } catch (err) {
-        setError(err?.message || 'Unable to load notifications from TiDB Cloud.');
+        if (!hasCached || forceRefresh) {
+          setError(err?.message || 'Unable to load notifications from TiDB Cloud.');
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -182,12 +209,12 @@ export default function NotificationsPage() {
   );
 
   useEffect(() => {
-    loadData({ silent: false });
+    loadData({ silent: false, forceRefresh: false });
   }, [loadData]);
 
   useEffect(() => {
     const handleSync = () => {
-      loadData({ silent: true });
+      loadData({ silent: true, forceRefresh: true });
     };
     window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, handleSync);
     return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleSync);
@@ -496,7 +523,7 @@ export default function NotificationsPage() {
             return (
               <div
                 key={item.id}
-                className={`rounded-xl border p-4 sm:p-5 transition-colors flex flex-col md:flex-row md:items-start md:justify-between gap-4 ${
+                className={`rounded-xl border p-4 sm:p-5 sb-card-elevate flex flex-col md:flex-row md:items-start md:justify-between gap-4 ${
                   item.is_read
                     ? 'bg-[#FFFFFF] border-[#E2E8F0]'
                     : 'bg-[#EFF6FF]/45 border-[#2563EB]/30 shadow-[0_1px_3px_rgba(37,99,235,0.08)]'
