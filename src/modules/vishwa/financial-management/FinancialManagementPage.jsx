@@ -150,6 +150,8 @@ export default function FinancialManagementPage() {
   const [sortDir, setSortDir] = useState(savedUi.sortDir || 'DESC');
   const [currentPage, setCurrentPage] = useState(1);
 
+  const [showAdvancedAnalytics, setShowAdvancedAnalytics] = useState(false);
+
   // Collapsible Sections (smooth state persistence)
   const [alertsExpanded, setAlertsExpanded] = useState(false);
   const [monthlyExpanded, setMonthlyExpanded] = useState(false);
@@ -746,12 +748,12 @@ export default function FinancialManagementPage() {
         </div>
       ) : (
         <>
-          {/* SECTION A: FINANCIAL OVERVIEW (6 Primary Non-Duplicated KPIs) */}
-          <section aria-label="Financial Overview" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {/* SECTION A: FINANCIAL OVERVIEW (4 Concise Primary KPIs) */}
+          <section aria-label="Financial Overview" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
-              label="Total Allocated Budget"
+              label="Total Budget"
               value={formatINRCurrency(overviewMetrics.totalAllocated)}
-              meta={`${overviewMetrics.activeBudgetsCount} active cap${
+              meta={`${overviewMetrics.activeBudgetsCount} budget${
                 overviewMetrics.activeBudgetsCount === 1 ? '' : 's'
               }`}
               icon={Wallet}
@@ -759,7 +761,7 @@ export default function FinancialManagementPage() {
             />
 
             <MetricCard
-              label="Total Actual Expenses"
+              label="Total Expenses"
               value={formatINRCurrency(overviewMetrics.totalActualExpenses)}
               meta={`${overviewMetrics.expensesCount} recorded expense${
                 overviewMetrics.expensesCount === 1 ? '' : 's'
@@ -789,9 +791,11 @@ export default function FinancialManagementPage() {
                   : `${overviewMetrics.utilizationPct}%`
               }
               meta={
-                overviewMetrics.utilizationPct !== null && overviewMetrics.utilizationPct >= 75
-                  ? 'Approaching or exceeding limit'
-                  : 'Within healthy target'
+                overviewMetrics.overspentCount > 0
+                  ? `${overviewMetrics.overspentCount} overspent`
+                  : overviewMetrics.atRiskCount > 0
+                  ? `${overviewMetrics.atRiskCount} near limit`
+                  : 'On track'
               }
               trendVariant={
                 overviewMetrics.utilizationPct === null || overviewMetrics.remainingBudget < 0
@@ -809,113 +813,99 @@ export default function FinancialManagementPage() {
                   : 'success'
               }
             />
-
-            <MetricCard
-              label="Active Budgets"
-              value={String(overviewMetrics.activeBudgetsCount)}
-              meta={`${overviewMetrics.eventBudgetsCount} Event · ${overviewMetrics.individualBudgetsCount} Individual`}
-              icon={Layers}
-              iconTone="blue"
-            />
-
-            <MetricCard
-              label="Overspent Budgets"
-              value={String(overviewMetrics.overspentCount)}
-              meta={
-                overviewMetrics.atRiskCount > 0
-                  ? `${overviewMetrics.atRiskCount} at >= 75% threshold`
-                  : overviewMetrics.overspentCount > 0
-                  ? 'Action recommended'
-                  : 'None overspent'
-              }
-              trendVariant={
-                overviewMetrics.overspentCount > 0
-                  ? 'error'
-                  : overviewMetrics.atRiskCount > 0
-                  ? 'warning'
-                  : 'success'
-              }
-              icon={AlertTriangle}
-              iconTone={
-                overviewMetrics.overspentCount > 0
-                  ? 'error'
-                  : overviewMetrics.atRiskCount > 0
-                  ? 'warning'
-                  : 'success'
-              }
-            />
           </section>
 
-          {/* SECTION B: BUDGET INSIGHTS (Complementary Non-Duplicated Charts) */}
+          {/* SECTION B: BUDGET VS ACTUAL INSIGHTS */}
           <UnifiedBudgetInsights snapshot={snapshot} />
 
-          {/* Collapsible Monthly Spending Trends (Chart + Monthly Figures in One Place) */}
-          <CollapsibleSection
-            title="Monthly Financial Trends"
-            subtitle="Monthly expenses, new allocations, cumulative balance, and month-over-month deltas"
-            icon={TrendingUp}
-            expanded={monthlyExpanded}
-            onToggle={() => setMonthlyExpanded((p) => !p)}
-            summaryBadge={
-              <Badge variant="neutral" size="sm">
-                {snapshot.monthlyTrends.length} month{snapshot.monthlyTrends.length === 1 ? '' : 's'}
-              </Badge>
-            }
-          >
-            <MonthlyTrendsSection monthlyTrends={snapshot.monthlyTrends} />
-          </CollapsibleSection>
+          {/* Optional Advanced Analytics & Performance Breakdowns */}
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[#172033]">
+                  Advanced Analytics &amp; Breakdowns
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  View monthly trends, threshold alerts, event/passenger performance, and category share tables.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowAdvancedAnalytics((p) => !p)}
+              >
+                {showAdvancedAnalytics ? 'Hide Advanced Analytics' : 'Show Advanced Analytics'}
+              </Button>
+            </div>
 
-          {/* SECTION C: BUDGET ALERTS (Compact & Collapsible) */}
-          <CollapsibleSection
-            title="Budget Alerts"
-            subtitle="Thresholds monitored at 75%, 90%, and overspent levels"
-            icon={BellRing}
-            expanded={alertsExpanded}
-            onToggle={() => setAlertsExpanded((p) => !p)}
-            summaryBadge={
-              budgetAlerts.length > 0 ? (
-                <Badge
-                  variant={budgetAlerts.some((a) => a.variant === 'error') ? 'error' : 'warning'}
-                  size="sm"
-                  dot
+            {showAdvancedAnalytics && (
+              <div className="p-4 border-t border-[#E2E8F0] space-y-4">
+                <CollapsibleSection
+                  title="Monthly Financial Trends"
+                  subtitle="Monthly expenses, new allocations, and month-over-month deltas"
+                  icon={TrendingUp}
+                  expanded={monthlyExpanded}
+                  onToggle={() => setMonthlyExpanded((p) => !p)}
+                  summaryBadge={
+                    <Badge variant="neutral" size="sm">
+                      {snapshot.monthlyTrends.length} month{snapshot.monthlyTrends.length === 1 ? '' : 's'}
+                    </Badge>
+                  }
                 >
-                  {budgetAlerts.length} active alert{budgetAlerts.length === 1 ? '' : 's'}
-                </Badge>
-              ) : (
-                <Badge variant="success" size="sm" dot>
-                  All Healthy
-                </Badge>
-              )
-            }
-          >
-            {budgetAlerts.length > 0 ? (
-              <div className="space-y-2.5 pt-1">
-                {budgetAlerts.map((alert) => (
-                  <Notification
-                    key={alert.id}
-                    variant={alert.variant}
-                    title={alert.title}
-                    message={alert.message}
-                    action={
-                      <Button
-                        variant="outline"
+                  <MonthlyTrendsSection monthlyTrends={snapshot.monthlyTrends} />
+                </CollapsibleSection>
+
+                <CollapsibleSection
+                  title="Budget Alerts"
+                  subtitle="Thresholds monitored at 75%, 90%, and overspent levels"
+                  icon={BellRing}
+                  expanded={alertsExpanded}
+                  onToggle={() => setAlertsExpanded((p) => !p)}
+                  summaryBadge={
+                    budgetAlerts.length > 0 ? (
+                      <Badge
+                        variant={budgetAlerts.some((a) => a.variant === 'error') ? 'error' : 'warning'}
                         size="sm"
-                        icon={Eye}
-                        onClick={() => setDetailsBudget(alert.budget)}
+                        dot
                       >
-                        Inspect
-                      </Button>
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="flex items-center gap-2.5 rounded-xl border border-[#16A34A]/20 bg-[#F0FDF4] p-3.5 text-xs text-[#172033]">
-                <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" aria-hidden="true" />
-                <span>All active budgets are within healthy utilization thresholds.</span>
-              </div>
-            )}
-          </CollapsibleSection>
+                        {budgetAlerts.length} alert{budgetAlerts.length === 1 ? '' : 's'}
+                      </Badge>
+                    ) : (
+                      <Badge variant="success" size="sm" dot>
+                        All Healthy
+                      </Badge>
+                    )
+                  }
+                >
+                  {budgetAlerts.length > 0 ? (
+                    <div className="space-y-2.5 pt-1">
+                      {budgetAlerts.map((alert) => (
+                        <Notification
+                          key={alert.id}
+                          variant={alert.variant}
+                          title={alert.title}
+                          message={alert.message}
+                          action={
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon={Eye}
+                              onClick={() => setDetailsBudget(alert.budget)}
+                            >
+                              Inspect
+                            </Button>
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5 rounded-xl border border-[#16A34A]/20 bg-[#F0FDF4] p-3.5 text-xs text-[#172033]">
+                      <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" aria-hidden="true" />
+                      <span>All active budgets are within healthy utilization thresholds.</span>
+                    </div>
+                  )}
+                </CollapsibleSection>
 
           {/* SECTION D: BUDGET DIRECTORY (Full CRUD, Search, Type & Status Filters, Sort, Pagination) */}
           <Card
@@ -1060,127 +1050,127 @@ export default function FinancialManagementPage() {
             </div>
           </Card>
 
-          {/* SECTION E: FINANCIAL PERFORMANCE (Expandable Drill-Down Tables) */}
-          <div className="space-y-4">
-            <CollapsibleSection
-              title="Event Financial Performance"
-              subtitle="Event budget vs. actual spend and utilization breakdown"
-              icon={Calendar}
-              expanded={eventPerfExpanded}
-              onToggle={() => setEventPerfExpanded((p) => !p)}
-              summaryBadge={
-                <Badge variant="info" size="sm">
-                  {snapshot.eventPerformance.length}
-                </Badge>
-              }
-              headerAction={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  icon={Download}
-                  disabled={snapshot.eventPerformance.length === 0}
-                  onClick={() => downloadEventFinancialsCsv(snapshot.eventPerformance, filterLabel)}
-                >
-                  Event CSV
-                </Button>
-              }
-            >
-              <EventPerformanceTable
-                eventPerformance={snapshot.eventPerformance}
-                onViewEvent={(evt) => setSelectedEvent(evt)}
-              />
-            </CollapsibleSection>
-
-            <CollapsibleSection
-              title="Passenger Financial Performance"
-              subtitle="Individual passenger budgets and directly attributed travel spend"
-              icon={Users}
-              expanded={passengerPerfExpanded}
-              onToggle={() => setPassengerPerfExpanded((p) => !p)}
-              summaryBadge={
-                <Badge variant="info" size="sm">
-                  {snapshot.passengerPerformance.length}
-                </Badge>
-              }
-              headerAction={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  icon={Download}
-                  disabled={snapshot.passengerPerformance.length === 0}
-                  onClick={() =>
-                    downloadPassengerFinancialsCsv(snapshot.passengerPerformance, filterLabel)
+                <CollapsibleSection
+                  title="Event Financial Performance"
+                  subtitle="Event budget vs. actual spend and utilization breakdown"
+                  icon={Calendar}
+                  expanded={eventPerfExpanded}
+                  onToggle={() => setEventPerfExpanded((p) => !p)}
+                  summaryBadge={
+                    <Badge variant="info" size="sm">
+                      {snapshot.eventPerformance.length}
+                    </Badge>
+                  }
+                  headerAction={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={Download}
+                      disabled={snapshot.eventPerformance.length === 0}
+                      onClick={() => downloadEventFinancialsCsv(snapshot.eventPerformance, filterLabel)}
+                    >
+                      Event CSV
+                    </Button>
                   }
                 >
-                  Passenger CSV
-                </Button>
-              }
-            >
-              <PassengerPerformanceTable passengerPerformance={snapshot.passengerPerformance} />
-            </CollapsibleSection>
+                  <EventPerformanceTable
+                    eventPerformance={snapshot.eventPerformance}
+                    onViewEvent={(evt) => setSelectedEvent(evt)}
+                  />
+                </CollapsibleSection>
 
-            <CollapsibleSection
-              title="Category Expense Analysis"
-              subtitle="Detailed expense records, totals, and share percentage by category"
-              icon={PieChart}
-              expanded={categoryPerfExpanded}
-              onToggle={() => setCategoryPerfExpanded((p) => !p)}
-              summaryBadge={
-                <Badge variant="neutral" size="sm">
-                  {snapshot.byCategory.length} categor{snapshot.byCategory.length === 1 ? 'y' : 'ies'}
-                </Badge>
-              }
-            >
-              {snapshot.byCategory.length === 0 ? (
-                <EmptyState
+                <CollapsibleSection
+                  title="Passenger Financial Performance"
+                  subtitle="Individual passenger budgets and directly attributed travel spend"
+                  icon={Users}
+                  expanded={passengerPerfExpanded}
+                  onToggle={() => setPassengerPerfExpanded((p) => !p)}
+                  summaryBadge={
+                    <Badge variant="info" size="sm">
+                      {snapshot.passengerPerformance.length}
+                    </Badge>
+                  }
+                  headerAction={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={Download}
+                      disabled={snapshot.passengerPerformance.length === 0}
+                      onClick={() =>
+                        downloadPassengerFinancialsCsv(snapshot.passengerPerformance, filterLabel)
+                      }
+                    >
+                      Passenger CSV
+                    </Button>
+                  }
+                >
+                  <PassengerPerformanceTable passengerPerformance={snapshot.passengerPerformance} />
+                </CollapsibleSection>
+
+                <CollapsibleSection
+                  title="Category Expense Analysis"
+                  subtitle="Detailed expense records, totals, and share percentage by category"
                   icon={PieChart}
-                  title="No categorized expenses recorded"
-                  description="No expense records match your active filters."
-                />
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#142B4A] uppercase text-[11px]">
-                      <tr>
-                        <th className="py-2.5 px-4 font-semibold">Category</th>
-                        <th className="py-2.5 px-4 font-semibold text-right">Records</th>
-                        <th className="py-2.5 px-4 font-semibold text-right">Actual Total (₹)</th>
-                        <th className="py-2.5 px-4 font-semibold text-right">Share</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#F1F5F9] bg-[#FFFFFF]">
-                      {snapshot.byCategory.map((cat) => (
-                        <tr key={cat.category} className="hover:bg-[#F8FAFC]">
-                          <td className="py-2.5 px-4 font-semibold text-[#172033]">
-                            <span className="inline-flex items-center gap-2">
-                              <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: cat.color || '#2563EB' }}
-                                aria-hidden="true"
-                              />
-                              {cat.category}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4 text-right text-[#64748B] tabular-nums">
-                            {cat.count}
-                          </td>
-                          <td className="py-2.5 px-4 text-right font-semibold text-[#172033] tabular-nums">
-                            {formatINRCurrency(cat.total)}
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            <Badge variant="info" size="sm">
-                              {cat.sharePct}%
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CollapsibleSection>
+                  expanded={categoryPerfExpanded}
+                  onToggle={() => setCategoryPerfExpanded((p) => !p)}
+                  summaryBadge={
+                    <Badge variant="neutral" size="sm">
+                      {snapshot.byCategory.length} categor{snapshot.byCategory.length === 1 ? 'y' : 'ies'}
+                    </Badge>
+                  }
+                >
+                  {snapshot.byCategory.length === 0 ? (
+                    <EmptyState
+                      icon={PieChart}
+                      title="No categorized expenses recorded"
+                      description="No expense records match your active filters."
+                    />
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#142B4A] uppercase text-[11px]">
+                          <tr>
+                            <th className="py-2.5 px-4 font-semibold">Category</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Records</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Actual Total (₹)</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Share</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F1F5F9] bg-[#FFFFFF]">
+                          {snapshot.byCategory.map((cat) => (
+                            <tr key={cat.category} className="hover:bg-[#F8FAFC]">
+                              <td className="py-2.5 px-4 font-semibold text-[#172033]">
+                                <span className="inline-flex items-center gap-2">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: cat.color || '#2563EB' }}
+                                    aria-hidden="true"
+                                  />
+                                  {cat.category}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 text-right text-[#64748B] tabular-nums">
+                                {cat.count}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-semibold text-[#172033] tabular-nums">
+                                {formatINRCurrency(cat.total)}
+                              </td>
+                              <td className="py-2.5 px-4 text-right">
+                                <Badge variant="info" size="sm">
+                                  {cat.sharePct}%
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CollapsibleSection>
+              </div>
+            )}
           </div>
         </>
       )}

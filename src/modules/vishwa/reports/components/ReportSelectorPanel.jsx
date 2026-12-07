@@ -28,35 +28,7 @@ export default function ReportSelectorPanel({
   return (
     <Card
       title={`Select Report — ${categoryMeta?.label || 'Reports'}`}
-      subtitle={categoryMeta?.description || 'Choose a specific report template and export format'}
-      action={
-        <div
-          role="group"
-          aria-label="Preferred export format"
-          className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#F6F8FC] border border-[#E2E8F0]"
-        >
-          {EXPORT_FORMAT_OPTIONS.map((fmt) => {
-            const FmtIcon = FORMAT_ICONS[fmt.value] || FileText;
-            const active = exportFormat === fmt.value;
-            return (
-              <button
-                key={fmt.value}
-                type="button"
-                onClick={() => onChangeExportFormat(fmt.value)}
-                aria-pressed={active}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-[#FFFFFF] text-[#142B4A] border border-[#E2E8F0]'
-                    : 'text-[#64748B] hover:text-[#172033]'
-                }`}
-              >
-                <FmtIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                {fmt.value}
-              </button>
-            );
-          })}
-        </div>
-      }
+      subtitle={categoryMeta?.description || 'Choose a report template to preview and download'}
     >
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">

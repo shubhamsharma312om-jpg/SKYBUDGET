@@ -75,22 +75,16 @@ export default function JourneyBuilderCard({
     >
       {/* Header & Preset Helpers */}
       <div className="px-5 py-4 bg-gradient-to-r from-[#142B4A] via-[#1B3A63] to-[#0F4C5C] text-[#FFFFFF] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFFFF]/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#E0F2FE]">
               <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-              Step 1 · Smart Journey Builder
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#10B981]/20 border border-[#34D399]/30 px-2.5 py-0.5 text-[11px] font-semibold text-[#D1FAE5]">
-              6 Supported Indian Hubs
+              Journey Builder
             </span>
           </div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight">
-            Build Your Continuous Multi-City Family Journey
+            Plan Your Multi-City Journey
           </h2>
-          <p className="text-xs text-[#CBD5E1] max-w-3xl">
-            Enter your city sequence once — each destination automatically connects from the previous airport leg without duplicate route entry.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -99,14 +93,14 @@ export default function JourneyBuilderCard({
             onClick={() => onLoadPreset('two-city')}
             className="rounded-xl bg-[#FFFFFF]/12 hover:bg-[#FFFFFF]/22 border border-[#FFFFFF]/20 px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] transition-colors cursor-pointer"
           >
-            2-City Preset
+            2-City Trip
           </button>
           <button
             type="button"
             onClick={() => onLoadPreset('three-city')}
             className="rounded-xl bg-[#FFFFFF]/12 hover:bg-[#FFFFFF]/22 border border-[#FFFFFF]/20 px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] transition-colors cursor-pointer"
           >
-            3-City Preset
+            3-City Trip
           </button>
           <button
             type="button"
@@ -114,7 +108,7 @@ export default function JourneyBuilderCard({
             className="inline-flex items-center gap-1 rounded-xl bg-[#FFFFFF]/12 hover:bg-[#FFFFFF]/22 border border-[#FFFFFF]/20 px-3 py-1.5 text-xs font-semibold text-[#FDE047] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            All 6 Cities Tour
+            All 6 Cities
           </button>
         </div>
       </div>

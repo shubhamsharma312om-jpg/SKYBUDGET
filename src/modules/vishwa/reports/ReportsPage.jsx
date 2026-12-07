@@ -243,9 +243,9 @@ export default function ReportsPage() {
       {/* Header */}
       <div className="bg-[#FFFFFF] p-5 sm:p-6 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-[#172033]">Reports & Export Centre</h1>
+          <h1 className="text-xl font-bold text-[#172033]">Reports &amp; Exports</h1>
           <p className="text-sm text-[#64748B] mt-0.5">
-            Inspect verified TiDB operational data, financial analytics, and saved AI fare estimates before exporting to PDF, Excel, or CSV.
+            Preview and download financial, budget, expense, and fare estimation reports.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -256,16 +256,16 @@ export default function ReportsPage() {
             loading={refreshing}
             onClick={handleManualRefresh}
           >
-            Refresh Data
+            Refresh
           </Button>
           <Button
             variant="primary"
             size="sm"
             icon={Download}
             disabled={initialLoading || reportDoc.isEmpty}
-            onClick={() => runExport(exportFormat)}
+            onClick={() => runExport('PDF')}
           >
-            Export {exportFormat}
+            Download PDF
           </Button>
         </div>
       </div>

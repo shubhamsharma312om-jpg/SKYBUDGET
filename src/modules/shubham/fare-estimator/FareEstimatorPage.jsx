@@ -139,13 +139,13 @@ export default function FareEstimatorPage() {
   const [stagedSelectionNotice, setStagedSelectionNotice] = useState(null);
   const [actionFeedback, setActionFeedback] = useState(null);
 
+  const [showAdvancedExplore, setShowAdvancedExplore] = useState(false);
+
   // Independent Collapsible Section Visibility (expanding/collapsing never triggers network calls)
   const [openSections, setOpenSections] = useState({
     airlineComparison: true,
-    historicalIntelligence: true,
-    fareOutlook: true,
     alternativeDates: true,
-    alternativeRoutes: false,
+    alternativeRoutes: true,
     explainability: false,
   });
 
@@ -612,21 +612,11 @@ export default function FareEstimatorPage() {
         checkStatus(true);
       }
 
-      // Automatically initiate all 4 intelligence pipelines independently
+      // Initiate only core Airline Comparison automatically to keep predictions fast & clean
       const controller = new AbortController();
       analysisAbortRef.current = controller;
 
       executeAirlineComparison(basePayload, result, modelInfo, controller.signal);
-      executeAlternativeDateScan(
-        bookingDate,
-        departureDate,
-        basePayload,
-        result,
-        dateWindowRadius,
-        controller.signal
-      );
-      executeAlternativeRouteScan(basePayload, result, modelInfo, controller.signal);
-      loadHistoricalIntelligence();
     } catch (err) {
       setPredictionError(
         err.message || 'Failed to generate airfare prediction from the deployed CatBoost model.'
@@ -1373,29 +1363,9 @@ export default function FareEstimatorPage() {
                 ({formatDate(predictionMeta?.departureDate)} · {submittedSnapshot.days_left}d ahead).
               </p>
             </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                icon={ChevronsUpDown}
-                onClick={() => expandOrCollapseAll(true)}
-              >
-                Expand All
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => expandOrCollapseAll(false)}
-              >
-                Collapse All
-              </Button>
-            </div>
           </div>
 
-          {/* SECTION 4: Airline-wise Predicted Fare Comparison */}
+          {/* Core Airline Comparison */}
           <AirlineComparisonSection
             isOpen={openSections.airlineComparison}
             onToggle={() => toggleSection('airlineComparison')}
@@ -1406,61 +1376,84 @@ export default function FareEstimatorPage() {
             submittedSnapshot={submittedSnapshot}
           />
 
-          {/* SECTION 5: Historical Fare Intelligence */}
-          <HistoricalFareIntelligenceSection
-            isOpen={openSections.historicalIntelligence}
-            onToggle={() => toggleSection('historicalIntelligence')}
-            historicalData={historicalData}
-            loading={historyLoading}
-            onRefreshHistory={loadHistoricalIntelligence}
-            onSaveCurrentPredictionToLocal={handleSaveCurrentPredictionToLocal}
-            onSaveEvaluatedCarriersToHistory={handleSaveEvaluatedCarriersToHistory}
-            submittedSnapshot={submittedSnapshot}
-            savingToHistory={savingCarriersToHistory}
-          />
-
-          {/* SECTION 6: AI Fare Increase/Decrease Outlook */}
-          <FareOutlookSection
-            isOpen={openSections.fareOutlook}
-            onToggle={() => toggleSection('fareOutlook')}
-            outlook={historicalData.outlook}
-            onSaveEvaluatedCarriersToHistory={handleSaveEvaluatedCarriersToHistory}
-            savingToHistory={savingCarriersToHistory}
-          />
-
-          {/* SECTION 7: Smart Alternative Date Finder */}
-          <AlternativeDateFinderSection
-            isOpen={openSections.alternativeDates}
-            onToggle={() => toggleSection('alternativeDates')}
-            dateSummary={dateSummary}
-            windowRadius={dateWindowRadius}
-            onChangeWindowRadius={handleChangeDateWindowRadius}
-            loading={dateLoading}
-            onRetryFailed={handleRetryFailedDates}
-            onSelectAlternativeDate={handleSelectAlternativeDate}
-            activeFormDepartureDate={departureDate}
-            submittedSnapshot={submittedSnapshot}
-          />
-
-          {/* SECTION 8: AI Route Alternatives */}
-          <AlternativeRoutesSection
-            isOpen={openSections.alternativeRoutes}
-            onToggle={() => toggleSection('alternativeRoutes')}
-            routeSummary={routeSummary}
-            loading={routeLoading}
-            onRetryFailed={handleRetryFailedRoutes}
-            onSelectAlternativeRoute={handleSelectAlternativeRoute}
-            activeFormSourceCity={sourceCity}
-            activeFormDestinationCity={destinationCity}
-            submittedSnapshot={submittedSnapshot}
-          />
-
-          {/* SECTION 9: Why This Fare? */}
+          {/* Concise Fare Factor Breakdown */}
           <FareExplainabilitySection
             isOpen={openSections.explainability}
             onToggle={() => toggleSection('explainability')}
             explainabilityData={explainabilityData}
           />
+
+          {/* Optional Advanced Alternative Dates & Routes (On-Demand Only) */}
+          <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#172033]">
+                  Explore Alternative Dates &amp; Routes (Advanced)
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  Optional multi-date and multi-stop fare comparisons using the CatBoost model.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const next = !showAdvancedExplore;
+                  setShowAdvancedExplore(next);
+                  if (next && dateRows.length === 0 && routeRows.length === 0) {
+                    const controller = new AbortController();
+                    analysisAbortRef.current = controller;
+                    executeAlternativeDateScan(
+                      predictionMeta?.bookingDate || bookingDate,
+                      predictionMeta?.departureDate || departureDate,
+                      submittedSnapshot,
+                      predictionResult,
+                      dateWindowRadius,
+                      controller.signal
+                    );
+                    executeAlternativeRouteScan(
+                      submittedSnapshot,
+                      predictionResult,
+                      modelInfo,
+                      controller.signal
+                    );
+                  }
+                }}
+              >
+                {showAdvancedExplore ? 'Hide Advanced Options' : 'Explore Dates & Routes'}
+              </Button>
+            </div>
+
+            {showAdvancedExplore && (
+              <div className="p-4 border-t border-[#E2E8F0] space-y-4">
+                <AlternativeDateFinderSection
+                  isOpen={openSections.alternativeDates}
+                  onToggle={() => toggleSection('alternativeDates')}
+                  dateSummary={dateSummary}
+                  windowRadius={dateWindowRadius}
+                  onChangeWindowRadius={handleChangeDateWindowRadius}
+                  loading={dateLoading}
+                  onRetryFailed={handleRetryFailedDates}
+                  onSelectAlternativeDate={handleSelectAlternativeDate}
+                  activeFormDepartureDate={departureDate}
+                  submittedSnapshot={submittedSnapshot}
+                />
+
+                <AlternativeRoutesSection
+                  isOpen={openSections.alternativeRoutes}
+                  onToggle={() => toggleSection('alternativeRoutes')}
+                  routeSummary={routeSummary}
+                  loading={routeLoading}
+                  onRetryFailed={handleRetryFailedRoutes}
+                  onSelectAlternativeRoute={handleSelectAlternativeRoute}
+                  activeFormSourceCity={sourceCity}
+                  activeFormDestinationCity={destinationCity}
+                  submittedSnapshot={submittedSnapshot}
+                />
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

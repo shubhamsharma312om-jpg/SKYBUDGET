@@ -579,14 +579,14 @@ export default function MultiCityJourneyMap({
       aria-label="Interactive Multi-City India Journey Map"
       className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl shadow-sm overflow-hidden"
     >
-      <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="px-5 py-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] px-2.5 py-0.5 text-[11px] font-bold text-[#6D28D9]">
             <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-            Step 6 · Interactive Multi-City Journey Map
+            Interactive Route Map
           </span>
           <h3 className="text-base sm:text-lg font-extrabold text-[#142B4A] mt-1">
-            All-India Flight Arcs &amp; City Street-Level Sightseeing Routes
+            Flight Connections &amp; Local Sightseeing Routes
           </h3>
         </div>
 

@@ -3,14 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Bus,
   Car,
   CarFront,
   CheckCircle2,
-  Info,
+  ChevronDown,
+  ChevronUp,
   Navigation,
   PlaneLanding,
   RotateCcw,
@@ -32,9 +33,12 @@ export default function TransportBudgetSection({
   onResetCityTransportField,
   onFocusCitySightseeing,
 }) {
+  const [showDetails, setShowDetails] = useState(false);
+
   if (!transportBreakdown) return null;
 
   const { defaultMode, travellers, cityTransports, totals } = transportBreakdown;
+  const activeModeObj = TRANSPORT_MODES.find((m) => m.id === defaultMode) || TRANSPORT_MODES[1];
 
   return (
     <section
@@ -42,45 +46,36 @@ export default function TransportBudgetSection({
       className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl shadow-sm overflow-hidden"
     >
       {/* Header */}
-      <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="space-y-1">
+      <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
               <Car className="w-3.5 h-3.5" aria-hidden="true" />
-              Local Ground Transportation Estimator
+              Local Transport
             </span>
-            <span className="rounded-full bg-[#F1F5F9] border border-[#CBD5E1] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
-              Indicative Planning Estimates Only (Not Live Cab Quotes)
+            <span className="text-[11px] font-semibold text-[#64748B]">
+              {activeModeObj?.label} · {totals.totalLiveRoadKm.toFixed(1)} km road · {travellers} Traveller{travellers > 1 ? 's' : ''}
             </span>
           </div>
           <h3 className="text-base sm:text-lg font-extrabold text-[#142B4A]">
-            City Transfers &amp; Sightseeing Transport Budget
+            Estimated Local Ground Transport
           </h3>
-          <p className="text-xs text-[#64748B]">
-            Calculated directly from Phase 4 actual road leg distances (Airport Pickup + Sightseeing Stops + Return to Airport). Flight air routes and unrouted cities are never billed as road charges.
-          </p>
         </div>
 
         <div className="rounded-xl bg-[#FFFFFF] border border-[#BFDBFE] px-4 py-2 text-right shrink-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-            Local Transport Total ({totals.totalLiveRoadKm.toFixed(1)} km road)
+            Local Transport Total
           </p>
           <p className="text-lg font-extrabold text-[#2563EB] tabular-nums">
             {totals.totalLocalTransportEstimate !== null
               ? formatINR(totals.totalLocalTransportEstimate)
-              : 'Unavailable / Pending'}
+              : 'Not Calculated'}
           </p>
         </div>
       </div>
 
-      {/* Global Mode Default Selector */}
-      <div className="p-5 border-b border-[#E2E8F0] space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold text-[#142B4A]">
-            Default Transport Mode Across Cities ({travellers} Traveller{travellers > 1 ? 's' : ''} — Customize Per City Below):
-          </span>
-        </div>
-
+      {/* Mode Selector + Expandable Breakdown Toggle */}
+      <div className="p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {TRANSPORT_MODES.map((mode) => {
             const active = mode.id === defaultMode;
@@ -107,27 +102,43 @@ export default function TransportBudgetSection({
                   </span>
                   {active && (
                     <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-[#FFFFFF]">
-                      Default
+                      Selected
                     </span>
                   )}
                 </div>
                 <p className="text-xs font-semibold text-[#1E3A8A] mt-1">{mode.title}</p>
-                <p className="text-[11px] text-[#64748B] mt-0.5">{mode.description}</p>
               </button>
             );
           })}
         </div>
 
-        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-[11px] text-[#475569] flex items-start gap-2">
-          <Info className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Formula: <strong>Estimated Trip Cost = Max(Min Fare, Base Fare + Road Distance &times; Rate/km) + Airport Pickup Fee</strong> (scaled by passenger tickets in Public Transit or required sedans/SUVs for Cabs). Route legs are deduplicated so return trips are never counted twice.
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <p className="text-[11px] text-[#64748B]">
+            Indicative planning estimates for airport transfers &amp; local sightseeing routes.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowDetails((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#EFF6FF] px-3 py-1.5 text-xs font-bold text-[#142B4A] cursor-pointer"
+          >
+            {showDetails ? (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                Hide City Rates &amp; Breakdown
+              </>
+            ) : (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                Customize Rates &amp; View Breakdown
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* City-Wise Transport Cards */}
-      <div className="p-5 space-y-4">
+      {/* Expandable City-Wise Transport Cards */}
+      {showDetails && (
+        <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC]/50 space-y-4">
         {cityTransports.length === 0 ? (
           <p className="text-xs text-[#64748B]">
             Add cities to your journey sequence to plan local ground transportation.
@@ -408,7 +419,8 @@ export default function TransportBudgetSection({
             })}
           </div>
         )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

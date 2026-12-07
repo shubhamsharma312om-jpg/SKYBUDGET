@@ -48,27 +48,27 @@ export default function FlightEstimatesSection({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
               <Calculator className="w-3.5 h-3.5" aria-hidden="true" />
-              Step 3 · CatBoost Flight Fare Estimation
+              Flight Fares
             </span>
             {health ? (
               health.connected ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-0.5 text-[11px] font-bold text-[#047857]">
                   <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                  CatBoost Model Connected ({health.model_name || 'CatBoost Regressor'})
+                  CatBoost AI Ready
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1F2] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C]">
                   <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                  CatBoost Service Unavailable
+                  Prediction Service Offline
                 </span>
               )
             ) : null}
           </div>
           <h3 className="text-base sm:text-lg font-extrabold text-[#142B4A]">
-            Flight Connections &amp; Estimated Airfares ({legs.length} Leg{legs.length === 1 ? '' : 's'} · {travellers} Traveller{travellers === 1 ? '' : 's'})
+            Estimated Airfares ({legs.length} Flight{legs.length === 1 ? '' : 's'} · {travellers} Traveller{travellers === 1 ? '' : 's'})
           </h3>
           <p className="text-xs text-[#64748B]">
-            Predictions come live from SKYBUDGET&apos;s deployed CatBoost API. Estimates only — not live airline GDS quotations or confirmed flight times.
+            AI airfare estimates for planning only — not confirmed airline fares or live tickets.
           </p>
         </div>
 

@@ -5,8 +5,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Compass, Globe, Info, Route } from 'lucide-react';
-import { Badge, Button } from '../../../design-system';
+import { ArrowLeft, Compass, Globe } from 'lucide-react';
+import { Button } from '../../../design-system';
 import {
   addDaysToIso,
   getLocalTodayIso,
@@ -47,7 +47,6 @@ import JourneyTimelineSection from '../components/JourneyTimelineSection';
 import MultiCityJourneyMap from '../components/MultiCityJourneyMap';
 import AccommodationBudgetSection from '../components/AccommodationBudgetSection';
 import FoodBudgetSection from '../components/FoodBudgetSection';
-import CityBudgetBreakdownSection from '../components/CityBudgetBreakdownSection';
 import ExtrasBudgetSection from '../components/ExtrasBudgetSection';
 import JourneyBudgetDashboardSection from '../components/JourneyBudgetDashboardSection';
 
@@ -774,17 +773,11 @@ export default function MultiCityJourneyPlannerPage() {
             <Globe className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-[#142B4A] tracking-tight">
-                Multi-City Smart Journey Planner
-              </h1>
-              <Badge variant="info" size="sm">
-                <Route className="w-3 h-3 mr-1 inline" aria-hidden="true" />
-                Smart India Explorer · Phases 5–9
-              </Badge>
-            </div>
-            <p className="text-xs text-[#64748B] mt-1 max-w-3xl">
-              Plan continuous family itineraries across India&apos;s six connected airport hubs — combining CatBoost airfare estimates, local road sightseeing routes, ground transport costs, and city-by-city accommodation &amp; food budgeting.
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#142B4A] tracking-tight">
+              Multi-City Smart Journey Planner
+            </h1>
+            <p className="text-xs text-[#64748B] mt-1">
+              Plan multi-city Indian trips with AI airfare predictions, road sightseeing routes, and an all-in-one budget estimate.
             </p>
           </div>
         </div>
@@ -810,17 +803,9 @@ export default function MultiCityJourneyPlannerPage() {
               )
             }
           >
-            Open City Discovery View
+            City Discovery View
           </Button>
         </div>
-      </div>
-
-      {/* Scope Clarity Notice */}
-      <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E3A8A] flex items-start gap-2.5">
-        <Info className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" aria-hidden="true" />
-        <p>
-          <strong>Dedicated Multi-City Planning Workflow:</strong> Uses SKYBUDGET&apos;s deployed CatBoostRegressor API for airfare estimates and Google Places / Google Routes v2 / OSRM for ground sightseeing. Independent from Event Planner, Bookings, and Payment workflows.
-        </p>
       </div>
 
       {/* Step 1 & 2: Multi-City Sequence Builder & Date/Connection Validation */}
@@ -904,28 +889,20 @@ export default function MultiCityJourneyPlannerPage() {
         onFocusCityOnMap={handleFocusCityOnMap}
       />
 
-      {/* Phase 6: Accommodation Budget Estimator */}
-      <AccommodationBudgetSection
-        budgetBreakdown={budgetBreakdown}
-        onChangeCategory={handleChangeAccommodationCategory}
-        onChangeOccupancy={handleChangeOccupancy}
-        onUpdateCityOverride={handleUpdateCityBudgetOverride}
-        onResetCityField={handleResetCityBudgetField}
-      />
+      {/* Stay & Food Preferences (Clean Compact Cards) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <AccommodationBudgetSection
+          budgetBreakdown={budgetBreakdown}
+          onChangeCategory={handleChangeAccommodationCategory}
+        />
 
-      {/* Phase 6: Food Budget Estimator */}
-      <FoodBudgetSection
-        budgetBreakdown={budgetBreakdown}
-        onChangeFoodCategory={handleChangeFoodCategory}
-        onChangeMealsPerDay={handleChangeMealsPerDay}
-        onUpdateCityOverride={handleUpdateCityBudgetOverride}
-        onResetCityField={handleResetCityBudgetField}
-      />
+        <FoodBudgetSection
+          budgetBreakdown={budgetBreakdown}
+          onChangeFoodCategory={handleChangeFoodCategory}
+        />
+      </div>
 
-      {/* Phase 6: City-Wise Hospitality Comparison */}
-      <CityBudgetBreakdownSection budgetBreakdown={budgetBreakdown} />
-
-      {/* Phase 9: Attraction Tickets, Miscellaneous Expenses & Contingency */}
+      {/* Attraction Tickets, Additional Expenses & Contingency */}
       <ExtrasBudgetSection
         ticketBreakdown={ticketBreakdown}
         miscBreakdown={miscBreakdown}
@@ -934,9 +911,6 @@ export default function MultiCityJourneyPlannerPage() {
         onSetAttractionFeeOverride={handleSetAttractionFeeOverride}
         onResetAttractionFeeOverride={handleResetAttractionFeeOverride}
         onUpdateMiscCategory={handleUpdateMiscCategory}
-        onAddCustomMiscItem={handleAddCustomMiscItem}
-        onUpdateCustomMiscItem={handleUpdateCustomMiscItem}
-        onRemoveCustomMiscItem={handleRemoveCustomMiscItem}
         onChangeContingencyPct={handleChangeContingencyPct}
       />
 

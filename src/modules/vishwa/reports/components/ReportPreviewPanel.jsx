@@ -86,7 +86,7 @@ export default function ReportPreviewPanel({
       action={
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
-            variant="outline"
+            variant="primary"
             size="sm"
             icon={FileText}
             disabled={reportDoc.isEmpty}
@@ -111,15 +111,6 @@ export default function ReportPreviewPanel({
             onClick={onExportCsv}
           >
             CSV
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={primaryExportIcon}
-            disabled={reportDoc.isEmpty}
-            onClick={onExportPrimary}
-          >
-            Download {exportFormat}
           </Button>
         </div>
       }
