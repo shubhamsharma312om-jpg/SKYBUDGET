@@ -28,6 +28,7 @@ from app.schemas.booking import (
     PaymentInitiateRequest,
     PaymentVerifyRequest,
 )
+from app.services.catboost_service import verify_prediction_integrity
 
 _BOOKING_TABLES_READY = False
 
@@ -382,6 +383,83 @@ def create_booking(db: Session, payload: BookingCreate) -> dict[str, Any]:
             event_row = db.get(Event, payload.event_id)
             if event_row is None:
                 raise HTTPException(status_code=404, detail="Referenced event not found.")
+
+        snap_input = payload.prediction_snapshot if isinstance(payload.prediction_snapshot, dict) else {}
+        claimed_prediction_id = snap_input.get("prediction_id") or snap_input.get("id")
+        if payload.fare_source_type != "CATBOOST_PREDICTED" or not claimed_prediction_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "A verified CatBoost airfare prediction (with prediction_id) is required to create a booking."
+                ),
+            )
+
+        claimed_unit = float(payload.unit_fare_inr)
+        claimed_pred = (
+            float(payload.predicted_fare_per_ticket)
+            if payload.predicted_fare_per_ticket is not None
+            else None
+        )
+        if claimed_pred is None or abs(claimed_unit - claimed_pred) > 0.05:
+            raise HTTPException(
+                status_code=422,
+                detail="Booking unit fare must match the verified CatBoost predicted fare per passenger.",
+            )
+
+        verified_record = verify_prediction_integrity(
+            prediction_id=str(claimed_prediction_id),
+            source_city=payload.source_city,
+            destination_city=payload.destination_city,
+            departure_date=_iso_date(payload.departure_date),
+            airline=payload.airline,
+            flight_number=payload.flight_number,
+            travel_class=payload.travel_class,
+            departure_time=payload.departure_time,
+            arrival_time=payload.arrival_time,
+            stops=payload.stops,
+            duration_hours=(
+                float(payload.duration_hours) if payload.duration_hours is not None else None
+            ),
+            claimed_price=claimed_unit,
+            context_label="booking",
+        )
+
+        # Ensure snapshot flight fields cannot silently differ from verified CatBoost record
+        if isinstance(snap_input, dict) and snap_input:
+            snap_dep = str(snap_input.get("departure_date") or "").strip()[:10]
+            if snap_dep and snap_dep != _iso_date(payload.departure_date):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Prediction snapshot departure date does not match booking departure date.",
+                )
+            for snap_key, expected_val in (
+                ("source_city", verified_record.get("source_city")),
+                ("destination_city", verified_record.get("destination_city")),
+                ("airline", verified_record.get("airline")),
+                ("flight", verified_record.get("flight")),
+                ("departure_time", verified_record.get("departure_time")),
+                ("arrival_time", verified_record.get("arrival_time")),
+                ("class", verified_record.get("class")),
+                ("stops", verified_record.get("stops")),
+            ):
+                snap_val = snap_input.get(snap_key)
+                if snap_val is not None and str(snap_val).strip().lower() != str(expected_val or "").strip().lower():
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Prediction snapshot '{snap_key}' was altered and does not match verified CatBoost history.",
+                    )
+            if snap_input.get("predicted_price") is not None:
+                if abs(float(snap_input["predicted_price"]) - float(verified_record.get("predicted_price") or 0)) > 0.05:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Prediction snapshot 'predicted_price' was altered and does not match verified CatBoost history.",
+                    )
+            if snap_input.get("duration") is not None:
+                if abs(float(snap_input["duration"]) - float(verified_record.get("duration") or 0)) > 0.02:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Prediction snapshot 'duration' was altered and does not match verified CatBoost history.",
+                    )
 
         pricing = _compute_verified_pricing(payload)
         demo_status = payload.demo_payment_status or "Not Paid"

@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { User, Users, UserPlus, Trash2, Search, CheckCircle2 } from 'lucide-react';
+import { User, Users, UserPlus, Trash2, Search, CheckCircle2, CreditCard } from 'lucide-react';
 import {
   Modal,
   Button,
@@ -15,6 +15,10 @@ import {
   Notification,
 } from '../../../../design-system';
 import { AIRPORTS } from '../../../../shared/constants/airports';
+import {
+  DEMO_PAYMENT_STATUS_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
+} from '../../../shubham/booking/bookingUtils';
 import {
   assignEventPassengers,
   createEvent,
@@ -104,6 +108,12 @@ export default function EventFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
+  // Edit Mode — Payment Status & Proposal-to-Receipt Conversion
+  const [initialPaymentStatus, setInitialPaymentStatus] = useState('Not Set');
+  const [paymentStatus, setPaymentStatus] = useState('Not Paid');
+  const [paymentMethod, setPaymentMethod] = useState('UPI / QR');
+  const [paymentNotes, setPaymentNotes] = useState('');
+
   // Dynamic city options preserving any non-default city already saved in TiDB
   const cityOptions = useMemo(() => {
     const base = AIRPORTS.map((a) => ({
@@ -144,11 +154,30 @@ export default function EventFormModal({
       setEditExistingId('');
       setEditNewDraft(emptyPassengerDraft());
 
+      const initPay = initialEvent.payment_status || 'Not Set';
+      setInitialPaymentStatus(initPay);
+      setPaymentStatus(
+        initPay === 'Paid' || initPay === 'Not Paid' || initPay === 'Failed'
+          ? initPay
+          : 'Not Paid'
+      );
+      setPaymentMethod(initialEvent.payment_method || 'UPI / QR');
+      setPaymentNotes('');
+
       setLoadingAssigned(true);
       fetchEventById(initialEvent.id)
         .then((detail) => {
           if (Array.isArray(detail?.passengers)) {
             setAssignedPassengers(detail.passengers);
+          }
+          if (detail?.payment_status) {
+            setInitialPaymentStatus(detail.payment_status);
+            if (['Paid', 'Not Paid', 'Failed'].includes(detail.payment_status)) {
+              setPaymentStatus(detail.payment_status);
+            }
+          }
+          if (detail?.payment_method) {
+            setPaymentMethod(detail.payment_method);
           }
         })
         .catch(() => {
@@ -372,6 +401,10 @@ export default function EventFormModal({
         return;
       }
 
+      const shouldSendPayment =
+        initialPaymentStatus !== 'Not Set' || paymentStatus === 'Paid' || paymentStatus === 'Failed';
+      const convertingToPaid = initialPaymentStatus !== 'Paid' && paymentStatus === 'Paid';
+
       const editPayload = {
         event_name: eventName.trim(),
         event_type: travelType === 'INDIVIDUAL' ? 'Individual' : eventType,
@@ -387,12 +420,22 @@ export default function EventFormModal({
             : Math.max(Number(passengerCount) || 1, assignedPassengers.length, 1),
         description: description.trim() || null,
         status,
+        ...(shouldSendPayment
+          ? {
+              payment_status: paymentStatus,
+              payment_method: paymentMethod,
+              payment_notes: paymentNotes.trim() || null,
+            }
+          : {}),
       };
 
       setSubmitting(true);
       try {
         const updated = await updateEvent(initialEvent.id, editPayload);
-        onSaved?.(updated, `Event ${updated.event_code} updated successfully.`);
+        const msg = convertingToPaid
+          ? `Event ${updated.event_code} converted to Paid cleanly! Official Payment Receipt unlocked on this same event.`
+          : `Event ${updated.event_code} updated successfully.`;
+        onSaved?.(updated, msg, { convertedToPaid: convertingToPaid });
         onClose();
       } catch (err) {
         setFormError(err?.message || 'Unable to update event.');
@@ -675,6 +718,75 @@ export default function EventFormModal({
             placeholder="Optional itinerary details or travel policy notes..."
           />
         </div>
+
+        {/* Edit Mode: Payment Status & Proposal-to-Receipt Conversion */}
+        {isEdit && (
+          <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#142B4A]">
+                  Payment Status &amp; Proposal-to-Receipt Conversion
+                </h3>
+              </div>
+              <Badge
+                variant={
+                  initialPaymentStatus === 'Paid'
+                    ? 'success'
+                    : initialPaymentStatus === 'Not Paid'
+                    ? 'warning'
+                    : initialPaymentStatus === 'Failed'
+                    ? 'error'
+                    : 'neutral'
+                }
+                size="sm"
+              >
+                Current: {initialPaymentStatus}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Select
+                label="Payment Status"
+                value={paymentStatus}
+                disabled={initialPaymentStatus === 'Paid'}
+                onChange={(e) => setPaymentStatus(e.target.value)}
+                options={DEMO_PAYMENT_STATUS_OPTIONS}
+              />
+              <Select
+                label="Payment Method"
+                value={paymentMethod}
+                disabled={initialPaymentStatus === 'Paid'}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                options={PAYMENT_METHOD_OPTIONS}
+              />
+              <Input
+                label="Settlement Note (Optional)"
+                disabled={initialPaymentStatus === 'Paid'}
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+                placeholder="e.g. Client wire settled"
+              />
+            </div>
+
+            {initialPaymentStatus === 'Paid' ? (
+              <p className="text-[11px] text-[#166534] font-medium">
+                Payment is already settled (Paid). Original proposals and receipt history remain preserved without duplication.
+              </p>
+            ) : paymentStatus === 'Paid' ? (
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-2.5 text-xs text-[#166534] flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Saving will update <strong>{initialEvent?.event_code}</strong> to <strong>Paid</strong>, mark linked proposals as <strong>Confirmed / Paid</strong> (preserving proposal history), and unlock the official PDF <strong>Payment Receipt</strong> without duplicating any event or expense.
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-[#64748B]">
+                Change Payment Status from <strong>Not Paid</strong> to <strong>Paid</strong> after customer confirmation to convert this event directly into an official Payment Receipt.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Passenger Assignment Section */}
         {!isEdit ? (

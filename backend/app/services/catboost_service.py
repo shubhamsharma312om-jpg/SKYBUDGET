@@ -30,9 +30,9 @@ MAX_PREDICTION_HISTORY = 150
 PREDICTION_HISTORY_SETTING_KEY = "catboost_prediction_history"
 
 
-def _hydrate_prediction_history_from_tidb() -> None:
+def _hydrate_prediction_history_from_tidb(force: bool = False) -> None:
     global _history_hydrated_from_db
-    if _history_hydrated_from_db:
+    if _history_hydrated_from_db and not force:
         return
     factory = get_session_factory()
     if factory is None:
@@ -332,9 +332,11 @@ async def request_catboost_prediction(
     predicted_price = result.get("predicted_price")
     if record_history and isinstance(predicted_price, (int, float)):
         _hydrate_prediction_history_from_tidb()
+        pred_id = f"PRED-{uuid.uuid4().hex[:8]}"
+        created_at_iso = datetime.now(timezone.utc).isoformat()
         record = {
-            "id": f"PRED-{uuid.uuid4().hex[:8]}",
-            "createdAt": datetime.now(timezone.utc).isoformat(),
+            "id": pred_id,
+            "createdAt": created_at_iso,
             **upstream_body,
             "departure_date": departure_date,
             "booking_date": booking_date,
@@ -347,8 +349,121 @@ async def request_catboost_prediction(
         _prediction_history.insert(0, record)
         del _prediction_history[MAX_PREDICTION_HISTORY:]
         _persist_prediction_history_to_tidb()
+        result["prediction_id"] = pred_id
+        result["predicted_at"] = created_at_iso
 
     return result
+
+
+def _reload_prediction_history_from_tidb() -> None:
+    global _history_hydrated_from_db
+    _history_hydrated_from_db = False
+    _hydrate_prediction_history_from_tidb()
+
+
+def lookup_verified_prediction(prediction_id: str | None) -> dict[str, Any] | None:
+    if not prediction_id:
+        return None
+    target_id = str(prediction_id).strip()
+    if not target_id:
+        return None
+    _hydrate_prediction_history_from_tidb()
+    for item in _prediction_history:
+        if str(item.get("id") or "") == target_id:
+            return item
+    # Re-hydrate from TiDB once in case another worker recorded this prediction
+    _reload_prediction_history_from_tidb()
+    for item in _prediction_history:
+        if str(item.get("id") or "") == target_id:
+            return item
+    return None
+
+
+def _norm_str(val: Any) -> str:
+    return str(val or "").strip().lower()
+
+
+def verify_prediction_integrity(
+    *,
+    prediction_id: str | None,
+    source_city: str,
+    destination_city: str,
+    departure_date: str | None,
+    airline: str | None,
+    flight_number: str | None,
+    travel_class: str | None,
+    departure_time: str | None,
+    arrival_time: str | None,
+    stops: str | None,
+    duration_hours: float | None,
+    claimed_price: float | None,
+    context_label: str = "request",
+) -> dict[str, Any]:
+    record = lookup_verified_prediction(prediction_id)
+    if record is None:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Invalid or unknown CatBoost prediction reference for this {context_label}. "
+                "Please generate a fresh airfare prediction before saving."
+            ),
+        )
+
+    def _check_text(field_name: str, expected: Any, actual: Any) -> None:
+        if actual is None or _norm_str(actual) == "":
+            raise HTTPException(
+                status_code=422,
+                detail=f"Flight field '{field_name}' is required to validate the CatBoost prediction.",
+            )
+        if _norm_str(expected) != _norm_str(actual):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Flight field '{field_name}' ('{actual}') does not match the recorded CatBoost prediction ('{expected}'). "
+                    "Generate a fresh prediction for modified flight details."
+                ),
+            )
+
+    _check_text("source_city", record.get("source_city"), source_city)
+    _check_text("destination_city", record.get("destination_city"), destination_city)
+    _check_text("airline", record.get("airline"), airline)
+    _check_text("flight", record.get("flight"), flight_number)
+    _check_text("departure_time", record.get("departure_time"), departure_time)
+    _check_text("arrival_time", record.get("arrival_time"), arrival_time)
+    _check_text("class", record.get("class"), travel_class)
+    _check_text("stops", record.get("stops"), stops)
+
+    recorded_dep = str(record.get("departure_date") or "").strip()[:10]
+    actual_dep = str(departure_date or "").strip()[:10]
+    if recorded_dep:
+        if not actual_dep or recorded_dep != actual_dep:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Departure date ('{actual_dep or 'missing'}') does not match the recorded CatBoost prediction ('{recorded_dep}'). "
+                    "Generate a fresh prediction for modified dates."
+                ),
+            )
+
+    recorded_duration = round(float(record.get("duration") or 0), 2)
+    if duration_hours is None or abs(round(float(duration_hours), 2) - recorded_duration) > 0.02:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Flight duration ({duration_hours}) does not match the recorded CatBoost prediction ({recorded_duration} hrs)."
+            ),
+        )
+
+    recorded_price = round(float(record.get("predicted_price") or 0), 2)
+    if claimed_price is None or abs(round(float(claimed_price), 2) - recorded_price) > 0.05:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Submitted airfare ({claimed_price}) does not match the verified CatBoost prediction (₹{recorded_price:.2f})."
+            ),
+        )
+
+    return record
 
 
 def get_prediction_history() -> dict[str, Any]:

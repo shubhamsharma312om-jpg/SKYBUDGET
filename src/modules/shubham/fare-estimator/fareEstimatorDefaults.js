@@ -3,6 +3,33 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export const CATBOOST_PROJECT_LINKS = [
+  {
+    label: 'Main Render API',
+    url: 'https://air-fare-predictor-catboost-7000.onrender.com',
+  },
+  {
+    label: 'Swagger Documentation',
+    url: 'https://air-fare-predictor-catboost-7000.onrender.com/docs',
+  },
+  {
+    label: 'API Health',
+    url: 'https://air-fare-predictor-catboost-7000.onrender.com/health',
+  },
+  {
+    label: 'Model Information',
+    url: 'https://air-fare-predictor-catboost-7000.onrender.com/model-info',
+  },
+  {
+    label: 'GitHub Source Code',
+    url: 'https://github.com/shubhamsharma312om-jpg/AIR-FARE-PREDICTOR-CATBOOST-7000',
+  },
+  {
+    label: 'Saved Model Directory',
+    url: 'https://github.com/shubhamsharma312om-jpg/AIR-FARE-PREDICTOR-CATBOOST-7000/tree/main/models',
+  },
+];
+
 export const CATBOOST_AIRLINES = [
   { value: 'Air_India', label: 'Air India' },
   { value: 'Vistara', label: 'Vistara' },
@@ -54,6 +81,44 @@ export const DEFAULT_ADVANCED_PREFERENCES = {
   stops: 'one',
   classType: 'Economy',
 };
+
+const VALID_AIRLINES_SET = new Set(CATBOOST_AIRLINES.map((o) => o.value));
+const VALID_TIMES_SET = new Set(CATBOOST_TIMES.map((o) => o.value));
+const VALID_STOPS_SET = new Set(CATBOOST_STOPS.map((o) => o.value));
+const VALID_CLASSES_SET = new Set(CATBOOST_CLASSES.map((o) => o.value));
+
+/**
+ * Resolves authoritative flight defaults from saved Settings + validated CatBoost defaults.
+ * Never invents arbitrary flight parameters outside supported model options.
+ */
+export function getAuthoritativeDefaultFlightPreferences(travelPreferences = null) {
+  const prefs = travelPreferences && typeof travelPreferences === 'object' ? travelPreferences : {};
+  const rawDuration = Number(prefs.defaultDuration);
+  const validDuration =
+    Number.isFinite(rawDuration) && rawDuration > 0 && rawDuration <= 48
+      ? String(rawDuration)
+      : DEFAULT_ADVANCED_PREFERENCES.duration;
+
+  return {
+    airline: VALID_AIRLINES_SET.has(prefs.defaultAirline)
+      ? prefs.defaultAirline
+      : DEFAULT_ADVANCED_PREFERENCES.airline,
+    flight: DEFAULT_HIDDEN_FLIGHT,
+    departureTime: VALID_TIMES_SET.has(prefs.defaultDepartureTime)
+      ? prefs.defaultDepartureTime
+      : DEFAULT_ADVANCED_PREFERENCES.departureTime,
+    arrivalTime: VALID_TIMES_SET.has(prefs.defaultArrivalTime)
+      ? prefs.defaultArrivalTime
+      : DEFAULT_ADVANCED_PREFERENCES.arrivalTime,
+    stops: VALID_STOPS_SET.has(prefs.defaultStops)
+      ? prefs.defaultStops
+      : DEFAULT_ADVANCED_PREFERENCES.stops,
+    classType: VALID_CLASSES_SET.has(prefs.defaultTravelClass)
+      ? prefs.defaultTravelClass
+      : DEFAULT_ADVANCED_PREFERENCES.classType,
+    duration: validDuration,
+  };
+}
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -151,6 +216,7 @@ export function validateEstimatorInputs({
 
 export function buildCatBoostPredictionPayload({
   airline,
+  flight = DEFAULT_HIDDEN_FLIGHT,
   sourceCity,
   destinationCity,
   departureTime,
@@ -163,7 +229,7 @@ export function buildCatBoostPredictionPayload({
 }) {
   return {
     airline,
-    flight: DEFAULT_HIDDEN_FLIGHT,
+    flight: String(flight || DEFAULT_HIDDEN_FLIGHT).trim() || DEFAULT_HIDDEN_FLIGHT,
     source_city: sourceCity,
     departure_time: departureTime,
     stops,
@@ -173,4 +239,37 @@ export function buildCatBoostPredictionPayload({
     duration: Number(duration),
     days_left: calculateDaysLeft(bookingDate, departureDate),
   };
+}
+
+/**
+ * Canonical key associating a CatBoost prediction with its exact model inputs & calendar dates.
+ */
+export function buildPredictionInputKey({
+  sourceCity,
+  destinationCity,
+  departureDate,
+  bookingDate,
+  airline,
+  flight,
+  departureTime,
+  arrivalTime,
+  stops,
+  classType,
+  duration,
+}) {
+  const numDur = Number(duration);
+  const durKey = Number.isFinite(numDur) && numDur > 0 ? numDur.toFixed(2) : '';
+  return [
+    String(sourceCity || '').trim(),
+    String(destinationCity || '').trim(),
+    String(departureDate || '').slice(0, 10),
+    String(bookingDate || '').slice(0, 10),
+    String(airline || '').trim(),
+    String(flight || '').trim(),
+    String(departureTime || '').trim(),
+    String(arrivalTime || '').trim(),
+    String(stops || '').trim(),
+    String(classType || '').trim(),
+    durKey,
+  ].join('|');
 }

@@ -151,69 +151,27 @@ export default function PlannerFareSummaryStep({
             </div>
           </div>
 
-          {/* Base Fare Entry (if no predicted fare or manual adjustment requested) */}
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+          {/* Authoritative CatBoost Base Airfare Display */}
+          <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-4 space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#142B4A]">
-                  Airfare Rate Configuration
+                  Verified CatBoost Airfare Rate
                 </h3>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  {hasCatBoostPrediction
-                    ? `Preserved predicted fare is ${formatINRPrecise(
-                        originalCatBoostFare
-                      )} per passenger. Optionally switch to a custom per-passenger rate.`
-                    : 'Enter a base airfare per passenger in INR.'}
+                  Locked to the genuine CatBoost prediction of{' '}
+                  <strong className="text-[#142B4A] tabular-nums">
+                    {hasValidBaseFare ? formatINRPrecise(originalCatBoostFare ?? activeFarePerPassenger) : '—'}
+                  </strong>{' '}
+                  per passenger ({passengerCount} {passengerCount === 1 ? 'ticket' : 'tickets'}). Discounts and additional trip expenses below remain editable.
                 </p>
               </div>
-
               {hasCatBoostPrediction && (
-                <div className="flex items-center gap-1.5 bg-[#FFFFFF] p-1 rounded-lg border border-[#E2E8F0] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onToggleManualFareOverride(false)}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                      !useManualFareOverride
-                        ? 'bg-[#2563EB] text-[#FFFFFF]'
-                        : 'text-[#64748B] hover:text-[#172033]'
-                    }`}
-                  >
-                    Predicted ({formatINRPrecise(originalCatBoostFare)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleManualFareOverride(true)}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                      useManualFareOverride
-                        ? 'bg-[#2563EB] text-[#FFFFFF]'
-                        : 'text-[#64748B] hover:text-[#172033]'
-                    }`}
-                  >
-                    Manual Fare
-                  </button>
-                </div>
+                <Badge variant="success" size="sm" dot className="shrink-0">
+                  CatBoost Locked Rate
+                </Badge>
               )}
             </div>
-
-            {(!hasCatBoostPrediction || useManualFareOverride) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                <Input
-                  label="Base Fare Per Passenger (₹ INR)"
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  value={manualFareInput}
-                  error={manualFareValidation.error}
-                  onChange={(e) => onChangeManualFareInput(e.target.value)}
-                  placeholder="e.g. 5500"
-                />
-                <div className="rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] p-3 text-xs text-[#475569]">
-                  {usingManualFare
-                    ? `Using custom fare of ${formatINRPrecise(activeFarePerPassenger)} × ${passengerCount} passenger(s).`
-                    : 'Enter a valid INR rate to compute estimated totals.'}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Discount Configuration */}

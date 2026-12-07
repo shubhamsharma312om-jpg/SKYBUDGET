@@ -484,15 +484,81 @@ export default function MyBookingsPage() {
 
                   {/* Card Actions */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0]">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      icon={FileText}
-                      onClick={() => setSelectedBooking(booking)}
-                    >
-                      View Receipt
-                    </Button>
+                    {booking.payment_status === 'Paid' ||
+                    booking.payment_status === 'Verified Paid' ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          icon={FileText}
+                          onClick={() => setSelectedBooking(booking)}
+                        >
+                          View Receipt
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          icon={Download}
+                          onClick={() => handleDownloadPdf(booking)}
+                        >
+                          PDF
+                        </Button>
+                      </>
+                    ) : booking.payment_status === 'Not Paid' ? (
+                      booking.event_id ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          icon={FileText}
+                          onClick={() => navigate('/events')}
+                        >
+                          Proposal in Events
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          icon={CreditCard}
+                          loading={isBusy}
+                          onClick={async () => {
+                            setActionLoadingId(booking.id);
+                            try {
+                              await updateBooking(booking.id, { demo_payment_status: 'Paid' });
+                              await loadBookings(true);
+                              setBanner({
+                                variant: 'success',
+                                title: `Booking ${booking.booking_ref} Marked Paid`,
+                                message: 'Payment settled. Official receipt is now unlocked.',
+                              });
+                            } catch (err) {
+                              setBanner({
+                                variant: 'error',
+                                title: 'Update Failed',
+                                message: err?.message || 'Unable to update payment status.',
+                              });
+                            } finally {
+                              setActionLoadingId(null);
+                            }
+                          }}
+                        >
+                          Mark Paid &amp; Unlock Receipt
+                        </Button>
+                      )
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        icon={FileText}
+                        onClick={() => setSelectedBooking(booking)}
+                      >
+                        Details
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="outline"
@@ -501,15 +567,6 @@ export default function MyBookingsPage() {
                       onClick={() => setQrModalBooking(booking)}
                     >
                       QR
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      icon={Download}
-                      onClick={() => handleDownloadPdf(booking)}
-                    >
-                      PDF
                     </Button>
                     {booking.booking_status !== 'Cancelled' && (
                       <Button

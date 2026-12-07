@@ -29,6 +29,7 @@ from app.schemas.travel import (
     PassengerUpdate,
     normalize_event_status,
 )
+from app.services.catboost_service import verify_prediction_integrity
 from app.services.settings_notifications_service import (
     _format_inr,
     compute_budget_financials,
@@ -36,6 +37,7 @@ from app.services.settings_notifications_service import (
     insert_notification_safe,
     invalidate_notification_sync_cache,
 )
+from app.services.catboost_service import verify_prediction_integrity
 
 logger = logging.getLogger("skybudget.travel")
 
@@ -424,6 +426,21 @@ def _serialize_event(
         out["planner_metadata"] = _load_event_planner_metadata(db, int(event.id))
         out["quotations"] = _load_event_quotations_list(db, int(event.id))
 
+    from app.services.proposal_service import resolve_event_payment_and_booking_map
+
+    pm_map = (
+        {int(event.id): out["planner_metadata"]}
+        if include_financial_details and out.get("planner_metadata") is not None
+        else None
+    )
+    enrichment = resolve_event_payment_and_booking_map(
+        db,
+        [int(event.id)],
+        planner_meta_by_event=pm_map,
+        include_proposals=include_financial_details,
+    ).get(int(event.id), {})
+    out.update(enrichment)
+
     return out
 
 
@@ -632,6 +649,10 @@ def _batch_serialize_events(db: Session, events: list[Event]) -> list[dict[str, 
         int(eid): (float(esum or 0), int(ecnt or 0)) for eid, esum, ecnt in expense_rows
     }
 
+    from app.services.proposal_service import resolve_event_payment_and_booking_map
+
+    enrichment_map = resolve_event_payment_and_booking_map(db, event_ids, include_proposals=False)
+
     results: list[dict[str, Any]] = []
     for event in events:
         eid = int(event.id)
@@ -642,6 +663,7 @@ def _batch_serialize_events(db: Session, events: list[Event]) -> list[dict[str, 
         utilization_pct = (
             round((total_expenses / allocated_budget) * 1000) / 10 if allocated_budget > 0 else 0.0
         )
+        enrichment = enrichment_map.get(eid, {})
         results.append(
             {
                 "id": eid,
@@ -670,6 +692,7 @@ def _batch_serialize_events(db: Session, events: list[Event]) -> list[dict[str, 
                     "budgets_count": budgets_count,
                     "expenses_count": expenses_count,
                 },
+                **enrichment,
             }
         )
 
@@ -1601,6 +1624,79 @@ def get_event_by_id(db: Session, event_id: int) -> dict[str, Any]:
 
 
 def create_event(db: Session, payload: EventCreate) -> dict[str, Any]:
+    if payload.planner_metadata is not None:
+        if not isinstance(payload.planner_metadata, dict):
+            raise HTTPException(status_code=422, detail="Invalid Event Planner metadata.")
+
+        # Issue 9: Event Planner must include a valid positive overall event budget
+        if payload.event_budget is None or payload.event_budget.allocated_amount <= 0:
+            raise HTTPException(
+                status_code=422,
+                detail="A valid positive Event Budget is required to finalize an event plan.",
+            )
+
+        # Issues 6-8 + Test 10: Validate CatBoost prediction integrity against event & flight details
+        pred_ctx = payload.planner_metadata.get("prediction_context")
+        if not isinstance(pred_ctx, dict):
+            raise HTTPException(
+                status_code=422,
+                detail="A verified CatBoost airfare prediction is required to finalize this event plan.",
+            )
+
+        claimed_pred_id = pred_ctx.get("prediction_id") or pred_ctx.get("id")
+        meta_flight_dur = payload.planner_metadata.get("flight_duration")
+        if meta_flight_dur is None:
+            meta_flight_dur = pred_ctx.get("duration")
+
+        fare_summary = payload.planner_metadata.get("fare_summary")
+        claimed_price = pred_ctx.get("predicted_price")
+        if isinstance(fare_summary, dict) and fare_summary.get("originalCatBoostFare") is not None:
+            if abs(float(fare_summary["originalCatBoostFare"]) - float(claimed_price or 0)) > 0.05:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Event fare summary prediction differs from prediction context.",
+                )
+
+        verified_record = verify_prediction_integrity(
+            prediction_id=str(claimed_pred_id) if claimed_pred_id else None,
+            source_city=payload.source_city,
+            destination_city=payload.destination_city,
+            departure_date=payload.departure_date.isoformat()[:10],
+            airline=payload.planner_metadata.get("airline") or pred_ctx.get("airline"),
+            flight_number=payload.planner_metadata.get("flight_number") or pred_ctx.get("flight"),
+            travel_class=payload.planner_metadata.get("travel_class") or pred_ctx.get("class"),
+            departure_time=payload.planner_metadata.get("departure_time") or pred_ctx.get("departure_time"),
+            arrival_time=payload.planner_metadata.get("arrival_time") or pred_ctx.get("arrival_time"),
+            stops=payload.planner_metadata.get("stops") or pred_ctx.get("stops"),
+            duration_hours=float(meta_flight_dur) if meta_flight_dur is not None else None,
+            claimed_price=float(claimed_price) if claimed_price is not None else None,
+            context_label="event plan",
+        )
+
+        # Verify prediction_context payload itself matches verified CatBoost record
+        for snap_key, expected_val in (
+            ("source_city", verified_record.get("source_city")),
+            ("destination_city", verified_record.get("destination_city")),
+            ("airline", verified_record.get("airline")),
+            ("flight", verified_record.get("flight")),
+            ("departure_time", verified_record.get("departure_time")),
+            ("arrival_time", verified_record.get("arrival_time")),
+            ("class", verified_record.get("class")),
+            ("stops", verified_record.get("stops")),
+        ):
+            snap_val = pred_ctx.get(snap_key)
+            if snap_val is not None and str(snap_val).strip().lower() != str(expected_val or "").strip().lower():
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Event prediction context '{snap_key}' was altered and does not match verified CatBoost history.",
+                )
+        if pred_ctx.get("duration") is not None:
+            if abs(float(pred_ctx["duration"]) - float(verified_record.get("duration") or 0)) > 0.02:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Event prediction context 'duration' was altered and does not match verified CatBoost history.",
+                )
+
     try:
         linked_passenger_ids: list[int] = []
 
@@ -1715,6 +1811,11 @@ def update_event(db: Session, event_id: int, payload: EventUpdate) -> dict[str, 
         prev_status = row.status or "Planned"
 
     update_data = payload.model_dump(exclude_unset=True)
+    payment_status_in = update_data.pop("payment_status", None)
+    payment_method_in = update_data.pop("payment_method", None)
+    payment_notes_in = update_data.pop("payment_notes", None)
+    explicit_event_status = update_data.get("status")
+
     new_departure = update_data.get("departure_date", row.departure_date)
     new_return = update_data.get("return_date", row.return_date)
     if new_return is not None and new_return < new_departure:
@@ -1726,11 +1827,38 @@ def update_event(db: Session, event_id: int, payload: EventUpdate) -> dict[str, 
         setattr(row, field, value)
 
     try:
+        from app.services.proposal_service import apply_event_payment_update_in_tx
+
+        converted_to_paid = apply_event_payment_update_in_tx(
+            db,
+            event=row,
+            payment_status=payment_status_in,
+            payment_method=payment_method_in,
+            payment_notes=payment_notes_in,
+            explicit_event_status=explicit_event_status,
+        )
         db.commit()
         db.refresh(row)
 
         next_status = row.status or "Planned"
-        if prev_status != next_status:
+        if converted_to_paid:
+            try:
+                settings = get_active_settings(db)
+                if settings["notifications"].get("eventReminders"):
+                    insert_notification_safe(
+                        db,
+                        category="travel_update",
+                        severity="success",
+                        title=f"Payment Settled & Receipt Unlocked: {row.event_name} ({row.event_code})",
+                        message=f"Event payment status updated to Paid ({row.source_city} → {row.destination_city}). Official Payment Receipt is now available.",
+                        entity_type="event",
+                        entity_id=int(row.id),
+                        dedupe_key=f"evt-paid-{row.id}-{int(time.time() * 1000)}",
+                    )
+                    db.commit()
+            except Exception as notif_exc:
+                logger.warning("Failed to emit paid conversion notification: %s", notif_exc)
+        elif prev_status != next_status:
             try:
                 settings = get_active_settings(db)
                 if settings["notifications"].get("eventReminders"):
@@ -1756,6 +1884,9 @@ def update_event(db: Session, event_id: int, payload: EventUpdate) -> dict[str, 
                 logger.warning("Failed to emit event status notification: %s", notif_exc)
 
         return _serialize_event(db, row, include_financial_details=True)
+    except HTTPException:
+        db.rollback()
+        raise
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to update event record.") from exc

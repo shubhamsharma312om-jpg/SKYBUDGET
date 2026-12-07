@@ -191,3 +191,41 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
     )
+
+
+class EventProposal(Base):
+    """Persisted Customer Proposal metadata and immutable snapshot linked to an Event."""
+
+    __tablename__ = "event_proposals"
+    __table_args__ = (
+        Index("ix_event_proposals_event_id", "event_id"),
+        Index("ix_event_proposals_status", "proposal_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    proposal_ref: Mapped[str] = mapped_column(String(48), nullable=False, unique=True)
+    event_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    booking_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    template_key: Mapped[str] = mapped_column(String(32), nullable=False, default="EXECUTIVE")
+    customer_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    customer_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    personal_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    terms_and_conditions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proposal_status: Mapped[str] = mapped_column(
+        String(48), nullable=False, default="Proposal Generated"
+    )
+    quoted_total_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
+    )

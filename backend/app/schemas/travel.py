@@ -305,6 +305,9 @@ class EventUpdate(BaseModel):
     passenger_count: int | None = Field(default=None, ge=1, le=500)
     description: str | None = None
     status: str | None = Field(default=None, min_length=1, max_length=40)
+    payment_status: Literal["Paid", "Not Paid", "Failed"] | None = None
+    payment_method: str | None = Field(default=None, max_length=60)
+    payment_notes: str | None = Field(default=None, max_length=500)
 
     @field_validator("status")
     @classmethod
@@ -560,3 +563,81 @@ class ExpenseOut(BaseModel):
     amount: float
     expense_date: date
     created_at: datetime
+
+
+ProposalTemplateKey = Literal["EXECUTIVE", "PREMIUM_TRAVEL", "VIBRANT_JOURNEY"]
+ProposalStatusType = Literal[
+    "Proposal Generated",
+    "Awaiting Customer Confirmation",
+    "Confirmed / Paid",
+]
+
+
+class EventProposalCreate(BaseModel):
+    template_key: ProposalTemplateKey = "EXECUTIVE"
+    customer_name: str = Field(..., min_length=1, max_length=150)
+    customer_email: str | None = Field(default=None, max_length=255)
+    customer_phone: str | None = Field(default=None, max_length=30)
+    personal_message: str | None = Field(default=None, max_length=4000)
+    valid_until: date | None = None
+    terms_and_conditions: str | None = Field(default=None, max_length=6000)
+    proposal_status: Literal["Proposal Generated", "Awaiting Customer Confirmation"] = (
+        "Proposal Generated"
+    )
+
+    @field_validator("customer_name")
+    @classmethod
+    def clean_customer_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Customer name is required for proposal generation.")
+        return cleaned[:150]
+
+    @field_validator("customer_email")
+    @classmethod
+    def clean_customer_email(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if "@" not in cleaned or "." not in cleaned.split("@")[-1]:
+            raise ValueError("Enter a valid customer email address.")
+        return cleaned[:255]
+
+    @field_validator("valid_until", mode="before")
+    @classmethod
+    def empty_valid_until_none(cls, v: Any) -> Any:
+        if v == "":
+            return None
+        return v
+
+
+class EventProposalUpdate(BaseModel):
+    proposal_status: ProposalStatusType | None = None
+    template_key: ProposalTemplateKey | None = None
+    customer_name: str | None = Field(default=None, min_length=1, max_length=150)
+    customer_email: str | None = Field(default=None, max_length=255)
+    customer_phone: str | None = Field(default=None, max_length=30)
+    personal_message: str | None = Field(default=None, max_length=4000)
+    valid_until: date | None = None
+    terms_and_conditions: str | None = Field(default=None, max_length=6000)
+
+    @field_validator("valid_until", mode="before")
+    @classmethod
+    def empty_valid_until_none(cls, v: Any) -> Any:
+        if v == "":
+            return None
+        return v
+
+    @field_validator("customer_email")
+    @classmethod
+    def clean_customer_email(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if "@" not in cleaned or "." not in cleaned.split("@")[-1]:
+            raise ValueError("Enter a valid customer email address.")
+        return cleaned[:255]

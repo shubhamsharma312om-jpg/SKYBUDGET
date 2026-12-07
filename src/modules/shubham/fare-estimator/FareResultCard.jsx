@@ -21,7 +21,10 @@ import { Card, Button } from '../../../design-system';
 import { formatDate } from '../../../shared/utilities/formatters';
 import { SKYBUDGET_MEDIA } from '../../../shared/constants/mediaAssets';
 import { formatCatBoostLabel } from './fareEstimatorDefaults';
-import { downloadFareReportHtml } from './catboostReportExport';
+import {
+  downloadFarePredictionPdf,
+  openPrintableFarePredictionPdf,
+} from './farePredictionReportPdf';
 
 function formatINRPrecise(amount) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
@@ -226,30 +229,40 @@ export default function FareResultCard({
               </div>
             )}
 
-          <div className="grid grid-cols-2 gap-2 no-print">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 no-print">
             <Button
               type="button"
               variant="outline"
               size="sm"
               icon={Download}
+              disabled={loading}
               onClick={() =>
-                downloadFareReportHtml({
+                downloadFarePredictionPdf({
                   predictionResult,
                   submittedSnapshot,
+                  predictionMeta,
                   modelInfo,
                 })
               }
             >
-              Export HTML
+              Download Prediction PDF
             </Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
               icon={Printer}
-              onClick={() => window.print()}
+              disabled={loading}
+              onClick={() =>
+                openPrintableFarePredictionPdf({
+                  predictionResult,
+                  submittedSnapshot,
+                  predictionMeta,
+                  modelInfo,
+                })
+              }
             >
-              Save / Print PDF
+              Print Prediction Report
             </Button>
           </div>
         </div>

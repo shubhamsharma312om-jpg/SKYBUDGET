@@ -325,9 +325,12 @@ export default function EventsPage() {
     setFormModalOpen(true);
   };
 
-  const handleEventSaved = async (_savedEvent, message) => {
+  const handleEventSaved = async (savedEvent, message, meta = {}) => {
     setFeedback({ variant: 'success', title: 'Saved to TiDB', message });
-    await loadAllData();
+    await loadAllData({ forceRefresh: true });
+    if (meta?.convertedToPaid && savedEvent?.id) {
+      setDetailsEvent(savedEvent);
+    }
   };
 
   const handleEventDeleted = async (_deletedEvent, message) => {
@@ -433,6 +436,62 @@ export default function EventsPage() {
               {displayStatus}
             </Badge>
           );
+        },
+      },
+      {
+        key: 'payment_status',
+        header: 'Payment',
+        render: (row) => {
+          const ps = row.payment_status || 'Not Set';
+          const variant =
+            ps === 'Paid'
+              ? 'success'
+              : ps === 'Not Paid'
+              ? 'warning'
+              : ps === 'Failed'
+              ? 'error'
+              : 'neutral';
+          return (
+            <Badge variant={variant} size="sm" dot={ps !== 'Not Set'}>
+              {ps}
+            </Badge>
+          );
+        },
+      },
+      {
+        key: 'proposal_status',
+        header: 'Proposal / Receipt',
+        render: (row) => {
+          const pStatus = row.proposal_status;
+          const pRef = row.latest_proposal?.proposal_ref;
+          if (row.receipt_eligible) {
+            return (
+              <div className="min-w-[125px] space-y-0.5">
+                <Badge variant="success" size="sm">
+                  Receipt Ready
+                </Badge>
+                {pRef && (
+                  <p className="text-[10px] font-mono text-[#64748B] truncate">{pRef}</p>
+                )}
+              </div>
+            );
+          }
+          if (pStatus) {
+            return (
+              <div className="min-w-[135px] space-y-0.5">
+                <Badge
+                  variant={pStatus === 'Awaiting Customer Confirmation' ? 'warning' : 'info'}
+                  size="sm"
+                >
+                  {pStatus}
+                </Badge>
+                {pRef && (
+                  <p className="text-[10px] font-mono text-[#64748B] truncate">{pRef}</p>
+                )}
+              </div>
+            );
+          }
+          return <span className="text-xs text-[#94A3B8]">—</span>;
         },
       },
       {

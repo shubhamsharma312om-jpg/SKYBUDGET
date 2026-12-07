@@ -22,6 +22,7 @@ from app.api.expenses import router as expenses_router
 from app.api.fare import router as fare_router
 from app.api.notifications import router as notifications_router
 from app.api.passengers import router as passengers_router
+from app.api.proposals import router as proposals_router
 from app.api.settings import router as settings_router
 from app.core.config import get_allowed_origins, get_tidb_settings
 from app.db.session import get_session_factory
@@ -74,6 +75,7 @@ app.include_router(expenses_router)
 app.include_router(notifications_router)
 app.include_router(settings_router)
 app.include_router(analytics_router)
+app.include_router(proposals_router)
 app.include_router(bookings_router)
 
 

@@ -15,6 +15,8 @@ import {
   Settings,
   Compass,
   Ticket,
+  Globe,
+  Route as RouteIcon,
 } from 'lucide-react';
 
 export const NAVIGATION_SECTIONS = [
@@ -59,6 +61,20 @@ export const NAVIGATION_SECTIONS = [
         path: '/my-bookings',
         icon: Ticket,
         description: 'View persisted flight bookings, seat preferences, QR codes, and receipts.',
+        owner: 'Shubham',
+      },
+      {
+        name: 'Smart India Explorer',
+        path: '/india-explorer',
+        icon: Globe,
+        description: 'Interactive India aviation map showcasing domestic airport hubs and coordinates.',
+        owner: 'Shubham',
+      },
+      {
+        name: 'Multi-City Journey',
+        path: '/india-explorer/journey-planner',
+        icon: RouteIcon,
+        description: 'Plan continuous multi-city flights and local sightseeing itineraries across India.',
         owner: 'Shubham',
       },
     ],
@@ -259,6 +275,85 @@ export const ROUTE_METADATA = {
     breadcrumbs: [
       { label: 'Travel Operations' },
       { label: 'My Bookings', path: '/my-bookings' },
+    ],
+  },
+  '/india-explorer': {
+    title: 'Smart India Explorer',
+    section: 'Travel Operations',
+    description: 'Interactive India map showing SKYBUDGET domestic airport hubs and coordinates.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+    ],
+  },
+  '/india-explorer/delhi': {
+    title: 'Explore Delhi',
+    section: 'Travel Operations',
+    description: 'Discover heritage monuments, temples, museums, parks, and attractions in Delhi via Google Places.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Delhi', path: '/india-explorer/delhi' },
+    ],
+  },
+  '/india-explorer/mumbai': {
+    title: 'Explore Mumbai',
+    section: 'Travel Operations',
+    description: 'Discover heritage landmarks, temples, museums, coastal parks, and attractions in Mumbai via Google Places.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Mumbai', path: '/india-explorer/mumbai' },
+    ],
+  },
+  '/india-explorer/bangalore': {
+    title: 'Explore Bangalore',
+    section: 'Travel Operations',
+    description: 'Discover palaces, temples, science museums, lakes, gardens, and attractions in Bangalore via Google Places.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Bangalore', path: '/india-explorer/bangalore' },
+    ],
+  },
+  '/india-explorer/kolkata': {
+    title: 'Explore Kolkata',
+    section: 'Travel Operations',
+    description: 'Discover heritage landmarks, temples, museums, parks, and attractions in Kolkata via Google Places.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Kolkata', path: '/india-explorer/kolkata' },
+    ],
+  },
+  '/india-explorer/hyderabad': {
+    title: 'Explore Hyderabad',
+    section: 'Travel Operations',
+    description: 'Discover heritage sites, temples, museums, nature spots, and attractions in Hyderabad via Google Places.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Hyderabad', path: '/india-explorer/hyderabad' },
+    ],
+  },
+  '/india-explorer/chennai': {
+    title: 'Explore Chennai',
+    section: 'Travel Operations',
+    description: 'Discover heritage landmarks, temples, museums, parks, and attractions in Chennai via Google Places.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Chennai', path: '/india-explorer/chennai' },
+    ],
+  },
+  '/india-explorer/journey-planner': {
+    title: 'Multi-City Smart Journey Planner',
+    section: 'Travel Operations',
+    description: 'Plan multi-city family journeys combining CatBoost airfare estimates with local road sightseeing.',
+    breadcrumbs: [
+      { label: 'Travel Operations' },
+      { label: 'Smart India Explorer', path: '/india-explorer' },
+      { label: 'Multi-City Journey Planner', path: '/india-explorer/journey-planner' },
     ],
   },
   '/settings': {

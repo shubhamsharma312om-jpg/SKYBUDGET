@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
   Film,
+  Lock,
 } from 'lucide-react';
 import AmbientVideo from '../../../shared/components/AmbientVideo';
 import CityRoutePreview from '../../../shared/components/CityRoutePreview';
@@ -43,9 +44,15 @@ import {
   CATBOOST_AIRLINES,
   CATBOOST_CLASSES,
   CATBOOST_STOPS,
-  DEFAULT_ADVANCED_PREFERENCES,
+  CATBOOST_TIMES,
+  MIN_DAYS_LEFT,
+  MAX_DAYS_LEFT,
+  addDaysToIso,
+  getLocalTodayIso,
+  getAuthoritativeDefaultFlightPreferences,
   formatCatBoostLabel,
 } from '../../shubham/fare-estimator/fareEstimatorDefaults';
+import { useAutoCatBoostPrediction } from '../../../shared/hooks/useAutoCatBoostPrediction';
 import {
   EVENT_STATUS_OPTIONS,
   GROUP_EVENT_TYPE_OPTIONS,
@@ -82,55 +89,74 @@ export default function EventPlanningPage() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Original prediction context preserved in state so editing event details, managing passengers, or configuring discounts/budgets never alters it
-  const [predictionContext, setPredictionContext] = useState(() => {
-    const fromRoute = normalizeIncomingPredictionContext(location.state?.predictionContext);
-    if (fromRoute) return fromRoute;
-    return normalizeIncomingPredictionContext(getTransientPlannerPredictionContext());
+  const authoritativeDefaults = useMemo(
+    () => getAuthoritativeDefaultFlightPreferences(getCachedSettings().travelPreferences),
+    []
+  );
+
+  // Mode B (INHERITED) vs Mode A (DIRECT): Inherited prediction from AI Fare Estimator is immutable & locked
+  const [inheritedPredictionContext, setInheritedPredictionContext] = useState(() => {
+    const candidate =
+      normalizeIncomingPredictionContext(location.state?.predictionContext) ||
+      normalizeIncomingPredictionContext(getTransientPlannerPredictionContext());
+    if (
+      candidate &&
+      candidate.source_module === 'ai_fare_estimator' &&
+      candidate.prediction_id
+    ) {
+      return candidate;
+    }
+    return null;
   });
+
+  const isInheritedLocked = Boolean(inheritedPredictionContext);
 
   const [activeStepId, setActiveStepId] = useState(1);
   const [showDestinationShowcase, setShowDestinationShowcase] = useState(true);
 
-  // Step 1 — Event Information & Prefilled Flight Details State
+  // Step 1 — Event Information & Single-Source-of-Truth Flight Parameters
   const [travelType, setTravelType] = useState('INDIVIDUAL');
   const [eventName, setEventName] = useState('');
   const [eventType, setEventType] = useState('Individual');
   const [organizerName, setOrganizerName] = useState('');
   const [status, setStatus] = useState('Planned');
-  const [sourceCity, setSourceCity] = useState(() => predictionContext?.source_city || 'Delhi');
+  const [sourceCity, setSourceCity] = useState(
+    () => inheritedPredictionContext?.source_city || ''
+  );
   const [destinationCity, setDestinationCity] = useState(
-    () => predictionContext?.destination_city || 'Mumbai'
+    () => inheritedPredictionContext?.destination_city || ''
   );
   const [departureDate, setDepartureDate] = useState(
-    () => predictionContext?.departure_date || ''
+    () => inheritedPredictionContext?.departure_date || ''
+  );
+  const [bookingDate, setBookingDate] = useState(
+    () => inheritedPredictionContext?.booking_date || getLocalTodayIso()
   );
   const [returnDate, setReturnDate] = useState('');
 
-  // Prefilled Flight Parameters (Airline, Travel Class, Flight Duration, Stops)
   const [airline, setAirline] = useState(
-    () =>
-      predictionContext?.airline ||
-      getCachedSettings().travelPreferences.defaultAirline ||
-      DEFAULT_ADVANCED_PREFERENCES.airline
+    () => inheritedPredictionContext?.airline || authoritativeDefaults.airline
+  );
+  const [flightNumber, setFlightNumber] = useState(
+    () => inheritedPredictionContext?.flight || authoritativeDefaults.flight
   );
   const [travelClass, setTravelClass] = useState(
-    () =>
-      predictionContext?.class ||
-      getCachedSettings().travelPreferences.defaultTravelClass ||
-      DEFAULT_ADVANCED_PREFERENCES.classType
+    () => inheritedPredictionContext?.class || authoritativeDefaults.classType
+  );
+  const [departureTime, setDepartureTime] = useState(
+    () => inheritedPredictionContext?.departure_time || authoritativeDefaults.departureTime
+  );
+  const [arrivalTime, setArrivalTime] = useState(
+    () => inheritedPredictionContext?.arrival_time || authoritativeDefaults.arrivalTime
   );
   const [flightDuration, setFlightDuration] = useState(() =>
-    predictionContext?.duration !== null && predictionContext?.duration !== undefined
-      ? String(predictionContext.duration)
-      : getCachedSettings().travelPreferences.defaultDuration ||
-        DEFAULT_ADVANCED_PREFERENCES.duration
+    inheritedPredictionContext?.duration !== null &&
+    inheritedPredictionContext?.duration !== undefined
+      ? String(inheritedPredictionContext.duration)
+      : authoritativeDefaults.duration
   );
   const [stops, setStops] = useState(
-    () =>
-      predictionContext?.stops ||
-      getCachedSettings().travelPreferences.defaultStops ||
-      DEFAULT_ADVANCED_PREFERENCES.stops
+    () => inheritedPredictionContext?.stops || authoritativeDefaults.stops
   );
 
   const [eventDescription, setEventDescription] = useState('');
@@ -150,7 +176,7 @@ export default function EventPlanningPage() {
   const [editingPassenger, setEditingPassenger] = useState(null);
   const [viewingPassenger, setViewingPassenger] = useState(null);
 
-  // Step 3 — Fare Summary & User-Provided Discount + Additional Charges State
+  // Step 3 — User-Provided Discount + Additional Charges State
   const [manualFareInput, setManualFareInput] = useState('');
   const [useManualFareOverride, setUseManualFareOverride] = useState(false);
   const [discountType, setDiscountType] = useState('NONE');
@@ -186,6 +212,97 @@ export default function EventPlanningPage() {
   const [savedEvent, setSavedEvent] = useState(null);
   const saveInFlightRef = useRef(false);
 
+  // Unified CatBoost flight inputs & consistency controller (Direct auto-predict + Inherited lock)
+  const plannerFlightInputs = useMemo(
+    () => ({
+      sourceCity,
+      destinationCity,
+      departureDate,
+      bookingDate,
+      airline,
+      flight: flightNumber,
+      departureTime,
+      arrivalTime,
+      stops,
+      classType: travelClass,
+      duration: flightDuration,
+    }),
+    [
+      sourceCity,
+      destinationCity,
+      departureDate,
+      bookingDate,
+      airline,
+      flightNumber,
+      departureTime,
+      arrivalTime,
+      stops,
+      travelClass,
+      flightDuration,
+    ]
+  );
+
+  const predictionState = useAutoCatBoostPrediction({
+    inputs: plannerFlightInputs,
+    lockedContext: inheritedPredictionContext,
+    enabled: !savedEvent,
+    origin: 'event_planner',
+    debounceMs: 280,
+  });
+
+  // Authoritative verified prediction context (null whenever loading, incomplete, stale, or failed)
+  const predictionContext = predictionState.isValid ? predictionState.predictionContext : null;
+
+  const minDepartureDate = useMemo(
+    () => addDaysToIso(bookingDate, MIN_DAYS_LEFT),
+    [bookingDate]
+  );
+  const maxDepartureDate = useMemo(
+    () => addDaysToIso(bookingDate, MAX_DAYS_LEFT),
+    [bookingDate]
+  );
+
+  const handleFlightPreferenceChange = useCallback(
+    (field, value) => {
+      if (isInheritedLocked || savedEvent) return;
+      setFormError('');
+      switch (field) {
+        case 'airline':
+          setAirline(value);
+          break;
+        case 'flight':
+          setFlightNumber(value);
+          break;
+        case 'classType':
+          setTravelClass(value);
+          break;
+        case 'stops':
+          setStops(value);
+          break;
+        case 'duration':
+          setFlightDuration(value);
+          break;
+        case 'departureTime':
+          setDepartureTime(value);
+          break;
+        case 'arrivalTime':
+          setArrivalTime(value);
+          break;
+        case 'bookingDate':
+          setBookingDate(value);
+          break;
+        default:
+          break;
+      }
+    },
+    [isInheritedLocked, savedEvent]
+  );
+
+  const handleChangeTripInEstimator = useCallback(() => {
+    clearTransientPlannerPredictionContext();
+    navigate('/fare-estimator');
+  }, [navigate]);
+
   // Load existing passengers from TiDB via FastAPI on mount
   const loadPassengersDirectory = useCallback(async () => {
     setLoadingPassengers(true);
@@ -209,14 +326,18 @@ export default function EventPlanningPage() {
   // Sync if user arrives with a fresh navigation state from AI Fare Estimator
   useEffect(() => {
     const incoming = normalizeIncomingPredictionContext(location.state?.predictionContext);
-    if (!incoming) return;
-    setPredictionContext(incoming);
+    if (!incoming || !incoming.prediction_id) return;
+    setInheritedPredictionContext(incoming);
     setUseManualFareOverride(false);
     setSourceCity(incoming.source_city);
     setDestinationCity(incoming.destination_city);
     setDepartureDate(incoming.departure_date || '');
+    if (incoming.booking_date) setBookingDate(incoming.booking_date);
     if (incoming.airline) setAirline(incoming.airline);
+    if (incoming.flight) setFlightNumber(incoming.flight);
     if (incoming.class) setTravelClass(incoming.class);
+    if (incoming.departure_time) setDepartureTime(incoming.departure_time);
+    if (incoming.arrival_time) setArrivalTime(incoming.arrival_time);
     if (incoming.duration !== null && incoming.duration !== undefined) {
       setFlightDuration(String(incoming.duration));
     }
@@ -589,15 +710,19 @@ export default function EventPlanningPage() {
       sourceCity !== destinationCity &&
       departureDate &&
       (!returnDate || returnDate >= departureDate) &&
-      (travelType === 'INDIVIDUAL' || eventName.trim())
+      (travelType === 'INDIVIDUAL' || eventName.trim()) &&
+      predictionState.isValid
   );
 
-  const stepTwoReady = selectedPassengers.length > 0;
+  const stepTwoReady = stepOneReady && selectedPassengers.length > 0;
   const stepThreeReady =
-    fareIntelligence.hasValidBaseFare && fareIntelligence.discountConfiguration.isValid;
+    stepOneReady &&
+    fareIntelligence.hasValidBaseFare &&
+    fareIntelligence.discountConfiguration.isValid;
   const stepFourReady =
+    stepOneReady &&
     budgetIntelligence.isBudgetStepValid &&
-    (budgetIntelligence.hasConfiguredBudget || budgetIntelligence.totalPlannedExpenditure > 0);
+    budgetIntelligence.hasConfiguredBudget;
 
   const hasUnsavedChanges = Boolean(
     !savedEvent &&
@@ -631,6 +756,19 @@ export default function EventPlanningPage() {
       setFormError('Event Name is required for Group travel events.');
       return false;
     }
+    if (predictionState.loading) {
+      setFormError(
+        'A CatBoost airfare prediction is currently running for your updated flight details. Please wait a moment before proceeding.'
+      );
+      return false;
+    }
+    if (!predictionState.isValid || !predictionContext) {
+      setFormError(
+        predictionState.error ||
+          'A valid CatBoost airfare prediction matching the current route, date, and flight preferences is required before continuing.'
+      );
+      return false;
+    }
     return true;
   };
 
@@ -661,13 +799,6 @@ export default function EventPlanningPage() {
       setActiveStepId(1);
       return;
     }
-    if (
-      !fareIntelligence.manualFareValidation.isEmpty &&
-      !fareIntelligence.manualFareValidation.isValid
-    ) {
-      setFormError(fareIntelligence.manualFareValidation.error);
-      return;
-    }
     if (!fareIntelligence.discountConfiguration.isValid) {
       setFormError(fareIntelligence.discountConfiguration.error);
       return;
@@ -683,13 +814,50 @@ export default function EventPlanningPage() {
     }
     if (!budgetIntelligence.isBudgetStepValid) {
       setFormError(
-        budgetIntelligence.overAllocationBlocked
+        budgetIntelligence.budgetMissingOrZero
+          ? 'Please enter a valid positive Overall Event Budget (greater than ₹0.00) in Step 4 before finalizing the event plan.'
+          : budgetIntelligence.overAllocationBlocked
           ? 'Please confirm over-allocation or adjust your Total Event Budget before proceeding to Step 5.'
           : 'Please resolve the invalid budget input fields before proceeding to Step 5.'
       );
       return;
     }
     setActiveStepId(5);
+  };
+
+  const handleSelectStepSafely = (targetStepId) => {
+    if (savedEvent || targetStepId <= activeStepId) {
+      setFormError('');
+      setActiveStepId(targetStepId);
+      return;
+    }
+    setFormError('');
+    if (targetStepId >= 2 && !validateStepOneFields()) {
+      setActiveStepId(1);
+      return;
+    }
+    if (targetStepId >= 3 && selectedSeats.length > effectiveTicketCount) {
+      setFormError(
+        `Selected seat preferences (${selectedSeats.length}) exceed ticket count (${effectiveTicketCount}).`
+      );
+      setActiveStepId(2);
+      return;
+    }
+    if (targetStepId >= 4 && !fareIntelligence.discountConfiguration.isValid) {
+      setFormError(fareIntelligence.discountConfiguration.error);
+      setActiveStepId(3);
+      return;
+    }
+    if (targetStepId >= 5 && !budgetIntelligence.isBudgetStepValid) {
+      setFormError(
+        budgetIntelligence.budgetMissingOrZero
+          ? 'Enter a valid positive Overall Event Budget (> ₹0.00) before proceeding to Payment & Receipt.'
+          : 'Resolve budget validation alerts in Step 4 before proceeding to Step 5.'
+      );
+      setActiveStepId(4);
+      return;
+    }
+    setActiveStepId(targetStepId);
   };
 
   const executeCancelNavigation = () => {
@@ -712,21 +880,25 @@ export default function EventPlanningPage() {
 
   const handleResetPlanner = () => {
     clearTransientPlannerPredictionContext();
-    const prefs = getCachedSettings().travelPreferences;
-    setPredictionContext(null);
+    const defaults = getAuthoritativeDefaultFlightPreferences(getCachedSettings().travelPreferences);
+    setInheritedPredictionContext(null);
     setTravelType('INDIVIDUAL');
     setEventName('');
     setEventType('Individual');
     setOrganizerName('');
     setStatus('Planned');
-    setSourceCity('Delhi');
-    setDestinationCity('Mumbai');
+    setSourceCity('');
+    setDestinationCity('');
     setDepartureDate('');
+    setBookingDate(getLocalTodayIso());
     setReturnDate('');
-    setAirline(prefs.defaultAirline || DEFAULT_ADVANCED_PREFERENCES.airline);
-    setTravelClass(prefs.defaultTravelClass || DEFAULT_ADVANCED_PREFERENCES.classType);
-    setFlightDuration(prefs.defaultDuration || DEFAULT_ADVANCED_PREFERENCES.duration);
-    setStops(prefs.defaultStops || DEFAULT_ADVANCED_PREFERENCES.stops);
+    setAirline(defaults.airline);
+    setFlightNumber(defaults.flight);
+    setTravelClass(defaults.classType);
+    setDepartureTime(defaults.departureTime);
+    setArrivalTime(defaults.arrivalTime);
+    setFlightDuration(defaults.duration);
+    setStops(defaults.stops);
     setEventDescription('');
     setAdditionalNotes('');
     setSelectedPassengers([]);
@@ -755,21 +927,25 @@ export default function EventPlanningPage() {
     setNotesOpen(false);
     saveInFlightRef.current = false;
     setActiveStepId(1);
+    navigate('/events/planning', { replace: true, state: null });
   };
 
   // Build planner_metadata payload for atomic TiDB persistence & quotation snapshots
   const buildPlannerMetadataPayload = useCallback(
     () => ({
-      airline,
-      travel_class: travelClass,
-      flight_duration: Number(flightDuration) || null,
-      stops,
+      airline: predictionContext?.airline || airline,
+      flight_number: predictionContext?.flight || flightNumber,
+      travel_class: predictionContext?.class || travelClass,
+      departure_time: predictionContext?.departure_time || departureTime,
+      arrival_time: predictionContext?.arrival_time || arrivalTime,
+      flight_duration: Number(predictionContext?.duration ?? flightDuration) || null,
+      stops: predictionContext?.stops || stops,
       ticket_count: effectiveTicketCount,
       seat_preferences: selectedSeats,
       fare_summary: {
-        fareSourceType: fareIntelligence.fareSourceType,
-        originalCatBoostFare: fareIntelligence.originalCatBoostFare,
-        activeFarePerPassenger: fareIntelligence.activeFarePerPassenger,
+        fareSourceType: 'CATBOOST_PREDICTED',
+        originalCatBoostFare: predictionContext?.predicted_price ?? fareIntelligence.originalCatBoostFare,
+        activeFarePerPassenger: predictionContext?.predicted_price ?? fareIntelligence.activeFarePerPassenger,
         passengerCount: fareIntelligence.passengerCount,
         estimatedTotalGroupFare: fareIntelligence.estimatedTotalGroupFare,
         appliedDiscountPerPassenger: fareIntelligence.appliedDiscountPerPassenger,
@@ -795,7 +971,10 @@ export default function EventPlanningPage() {
     }),
     [
       airline,
+      flightNumber,
       travelClass,
+      departureTime,
+      arrivalTime,
       flightDuration,
       stops,
       effectiveTicketCount,
@@ -862,7 +1041,9 @@ export default function EventPlanningPage() {
 
     if (!budgetIntelligence.isBudgetStepValid) {
       setFormError(
-        budgetIntelligence.overAllocationBlocked
+        budgetIntelligence.budgetMissingOrZero
+          ? 'Please enter a valid positive Overall Event Budget (greater than ₹0.00) in Step 4 — Budget Overview before saving.'
+          : budgetIntelligence.overAllocationBlocked
           ? 'Planned category allocations exceed your Total Event Budget. Please adjust amounts or check the over-allocation confirmation box in Step 4.'
           : 'Please resolve the invalid budget field errors in Step 4 — Budget Overview before saving.'
       );
@@ -971,14 +1152,11 @@ export default function EventPlanningPage() {
     try {
       const created = await createEvent(payload);
       clearTransientPlannerPredictionContext();
-      setSavedEvent(created);
+      let linkedCreatedBooking = null;
 
-      // Persist linked booking record for My Bookings & Receipt integration if a valid per-ticket fare exists
-      const unitFare =
-        fareIntelligence.activeFarePerPassenger ||
-        predictionContext?.predicted_price ||
-        0;
-      if (unitFare > 0 && created?.id) {
+      // Persist linked booking record using verified CatBoost prediction & all flight parameters
+      const unitFare = Number(predictionContext?.predicted_price || 0);
+      if (unitFare > 0 && created?.id && predictionContext?.prediction_id) {
         try {
           const paxCount = Math.max(1, Number(created.passenger_count || effectiveTicketCount || 1));
           const additionalBudget = Number(budgetIntelligence.additionalPlannedExpenses || 0);
@@ -1001,9 +1179,13 @@ export default function EventPlanningPage() {
             source_city: created.source_city,
             destination_city: created.destination_city,
             departure_date: String(created.departure_date || '').slice(0, 10),
-            airline,
-            flight_number: predictionContext?.flight || null,
-            travel_class: travelClass,
+            airline: predictionContext.airline || airline,
+            flight_number: predictionContext.flight || flightNumber,
+            travel_class: predictionContext.class || travelClass,
+            departure_time: predictionContext.departure_time || departureTime,
+            arrival_time: predictionContext.arrival_time || arrivalTime,
+            stops: predictionContext.stops || stops,
+            duration_hours: Number(predictionContext.duration ?? flightDuration) || null,
             ticket_count: paxCount,
             seat_preferences: selectedSeats,
             passenger_details: selectedPassengers.map((p) => ({
@@ -1013,11 +1195,9 @@ export default function EventPlanningPage() {
               phone: p.phone || null,
               gender: p.gender || null,
             })),
-            predicted_fare_per_ticket: fareIntelligence.originalCatBoostFare || null,
+            predicted_fare_per_ticket: unitFare,
             unit_fare_inr: unitFare,
-            fare_source_type: fareIntelligence.usingCatBoostFare
-              ? 'CATBOOST_PREDICTED'
-              : 'USER_ENTERED',
+            fare_source_type: 'CATBOOST_PREDICTED',
             discount_type: discountType,
             discount_scope: discountScope,
             discount_input_value: Number(discountValueInput) || 0,
@@ -1035,8 +1215,8 @@ export default function EventPlanningPage() {
             },
             prediction_snapshot: predictionContext || null,
           };
-          const createdBooking = await createBooking(bookingPayload);
-          setSavedEventBooking(createdBooking);
+          linkedCreatedBooking = await createBooking(bookingPayload);
+          setSavedEventBooking(linkedCreatedBooking);
         } catch (bkErr) {
           // Preserve successfully saved event even if booking sync reports an error
           setFormError(
@@ -1047,6 +1227,11 @@ export default function EventPlanningPage() {
         }
       }
 
+      setSavedEvent({
+        ...created,
+        payment_status: demoPaymentStatus,
+        linked_booking: linkedCreatedBooking,
+      });
       loadPassengersDirectory();
     } catch (err) {
       setFormError(err?.message || 'Failed to save event to TiDB Cloud.');
@@ -1131,34 +1316,42 @@ export default function EventPlanningPage() {
         </div>
       </div>
 
-      {/* Imported Prediction Context Banner */}
-      {predictionContext && !savedEvent && (
-        <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Imported / Locked Estimator Context Banner (Mode B) */}
+      {isInheritedLocked && inheritedPredictionContext && !savedEvent && (
+        <div className="rounded-xl border border-[#2563EB]/30 bg-[#EFF6FF] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start gap-3">
-            <Plane className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" aria-hidden="true" />
+            <Lock className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs text-[#142B4A] space-y-0.5">
-              <p className="font-semibold">
-                Flight &amp; fare details populated from{' '}
-                {predictionContext.source_module === 'planner_manual_predict'
-                  ? 'Event Planner CatBoost check'
-                  : 'AI Fare Estimator'}
-                : {predictionContext.source_city} → {predictionContext.destination_city} ·{' '}
-                <span className="tabular-nums">
-                  {formatINRPrecise(predictionContext.predicted_price)}
-                </span>{' '}
-                ({formatCatBoostLabel(predictionContext.airline)} · {predictionContext.class})
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold">
+                  Locked Flight &amp; Fare Inherited from AI Fare Estimator:{' '}
+                  {inheritedPredictionContext.source_city} → {inheritedPredictionContext.destination_city} ·{' '}
+                  <span className="tabular-nums">
+                    {formatINRPrecise(inheritedPredictionContext.predicted_price)}
+                  </span>{' '}
+                  ({formatCatBoostLabel(inheritedPredictionContext.airline)} ·{' '}
+                  {inheritedPredictionContext.flight} · {inheritedPredictionContext.class})
+                </p>
+                {inheritedPredictionContext.prediction_id && (
+                  <Badge variant="navy" size="sm">
+                    {inheritedPredictionContext.prediction_id}
+                  </Badge>
+                )}
+              </div>
               <p className="text-[#475569]">
-                CatBoost will not be called again when navigating between steps. No event or budget
-                is saved until you explicitly confirm.
+                Flight parameters and predicted airfare are read-only for this plan. Complete event details, passengers, and budget below, or choose Change Trip to generate a new prediction.
               </p>
             </div>
           </div>
-          {predictionContext.departure_date && (
-            <Badge variant="navy" size="sm">
-              {predictionContext.departure_date}
-            </Badge>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleChangeTripInEstimator}
+            className="shrink-0"
+          >
+            Change Trip in Estimator
+          </Button>
         </div>
       )}
 
@@ -1253,7 +1446,7 @@ export default function EventPlanningPage() {
       {/* 5-Step Progress Stepper */}
       <PlannerStepper
         activeStepId={activeStepId}
-        onSelectStep={setActiveStepId}
+        onSelectStep={handleSelectStepSafely}
         stepOneReady={stepOneReady || Boolean(savedEvent)}
         stepTwoReady={stepTwoReady || Boolean(savedEvent)}
         stepThreeReady={stepThreeReady || Boolean(savedEvent)}
@@ -1438,18 +1631,25 @@ export default function EventPlanningPage() {
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#142B4A]">
                       Route &amp; Schedule
                     </h3>
-                    {predictionContext && (
-                      <span className="text-[11px] font-medium text-[#2563EB]">
-                        Pre-populated from CatBoost prediction
+                    {isInheritedLocked ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB]">
+                        <Lock className="w-3 h-3" aria-hidden="true" />
+                        Locked from AI Fare Estimator
                       </span>
-                    )}
+                    ) : predictionContext ? (
+                      <span className="text-[11px] font-medium text-[#16A34A]">
+                        Auto-predicted via CatBoost ({predictionContext.prediction_id})
+                      </span>
+                    ) : null}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Select
                       label="Source City"
                       required
+                      placeholder="Select Source City"
                       value={sourceCity}
+                      disabled={isInheritedLocked || Boolean(savedEvent)}
                       onChange={(e) => {
                         setSourceCity(e.target.value);
                         setFormError('');
@@ -1460,7 +1660,9 @@ export default function EventPlanningPage() {
                     <Select
                       label="Destination City"
                       required
+                      placeholder="Select Destination City"
                       value={destinationCity}
+                      disabled={isInheritedLocked || Boolean(savedEvent)}
                       onChange={(e) => {
                         setDestinationCity(e.target.value);
                         setFormError('');
@@ -1472,11 +1674,19 @@ export default function EventPlanningPage() {
                       label="Departure Date"
                       type="date"
                       required
+                      min={isInheritedLocked ? undefined : minDepartureDate}
+                      max={isInheritedLocked ? undefined : maxDepartureDate}
                       value={departureDate}
+                      disabled={isInheritedLocked || Boolean(savedEvent)}
                       onChange={(e) => {
                         setDepartureDate(e.target.value);
                         setFormError('');
                       }}
+                      helperText={
+                        isInheritedLocked
+                          ? 'Locked from Estimator'
+                          : 'CatBoost window: 1–49 days ahead'
+                      }
                     />
 
                     <Input
@@ -1501,22 +1711,29 @@ export default function EventPlanningPage() {
                 </div>
 
                 {/* Collapsible Flight & Fare Context (Collapsed by default) */}
-                <div className="rounded-xl border border-[#E2E8F0] overflow-hidden">
+                <div className="rounded-xl border border-[#DFD8CA] overflow-hidden">
                   <button
                     type="button"
                     aria-expanded={flightContextOpen}
                     onClick={() => setFlightContextOpen((prev) => !prev)}
-                    className="w-full px-4 py-3 bg-[#F8FAFC] hover:bg-[#F1F5F9] flex items-center justify-between text-left cursor-pointer"
+                    className="w-full px-4 py-3 bg-[#FAF7EF] hover:bg-[#F3EFE4] flex items-center justify-between text-left cursor-pointer"
                   >
                     <div className="text-xs">
-                      <span className="font-bold uppercase tracking-wider text-[#142B4A] block">
+                      <span className="font-bold uppercase tracking-wider text-[#142B4A] inline-flex items-center gap-1.5">
+                        {isInheritedLocked && (
+                          <Lock className="w-3 h-3 text-[#2563EB]" aria-hidden="true" />
+                        )}
                         Flight &amp; Fare Context
                       </span>
-                      <span className="text-[#64748B]">
-                        {formatCatBoostLabel(airline)} · {travelClass} · {flightDuration} hrs ·{' '}
+                      <span className="text-[#64748B] block mt-0.5">
+                        {formatCatBoostLabel(airline)} ({flightNumber}) · {travelClass} ·{' '}
+                        {formatCatBoostLabel(departureTime)} → {formatCatBoostLabel(arrivalTime)} ·{' '}
+                        {flightDuration} hrs · {formatCatBoostLabel(stops)} ·{' '}
                         {predictionContext
                           ? `Predicted: ${formatINRPrecise(predictionContext.predicted_price)}`
-                          : 'Optional flight parameters'}
+                          : predictionState.loading
+                          ? 'Predicting airfare...'
+                          : 'Awaiting valid route & date'}
                       </span>
                     </div>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] shrink-0">
@@ -1530,21 +1747,62 @@ export default function EventPlanningPage() {
                   </button>
 
                   {flightContextOpen && (
-                    <div className="p-4 border-t border-[#E2E8F0] bg-[#FFFFFF] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    <div className="p-4 border-t border-[#DFD8CA] bg-[#FFFFFF] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                       <Select
                         label="Airline"
                         size="sm"
                         value={airline}
-                        onChange={(e) => setAirline(e.target.value)}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) => handleFlightPreferenceChange('airline', e.target.value)}
                         options={CATBOOST_AIRLINES}
+                      />
+
+                      <Input
+                        label="Flight Number"
+                        size="sm"
+                        value={flightNumber}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) => handleFlightPreferenceChange('flight', e.target.value)}
                       />
 
                       <Select
                         label="Travel Class"
                         size="sm"
                         value={travelClass}
-                        onChange={(e) => setTravelClass(e.target.value)}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) => handleFlightPreferenceChange('classType', e.target.value)}
                         options={CATBOOST_CLASSES}
+                      />
+
+                      <Select
+                        label="Stops"
+                        size="sm"
+                        value={stops}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) => handleFlightPreferenceChange('stops', e.target.value)}
+                        options={CATBOOST_STOPS}
+                      />
+
+                      <Select
+                        label="Departure Time"
+                        size="sm"
+                        value={departureTime}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) =>
+                          handleFlightPreferenceChange('departureTime', e.target.value)
+                        }
+                        options={CATBOOST_TIMES}
+                      />
+
+                      <Select
+                        label="Arrival Time"
+                        size="sm"
+                        value={arrivalTime}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) =>
+                          handleFlightPreferenceChange('arrivalTime', e.target.value)
+                        }
+                        options={CATBOOST_TIMES}
                       />
 
                       <Input
@@ -1555,15 +1813,8 @@ export default function EventPlanningPage() {
                         min="0.1"
                         max="48"
                         value={flightDuration}
-                        onChange={(e) => setFlightDuration(e.target.value)}
-                      />
-
-                      <Select
-                        label="Stops"
-                        size="sm"
-                        value={stops}
-                        onChange={(e) => setStops(e.target.value)}
-                        options={CATBOOST_STOPS}
+                        disabled={isInheritedLocked || Boolean(savedEvent)}
+                        onChange={(e) => handleFlightPreferenceChange('duration', e.target.value)}
                       />
 
                       <Input
@@ -1572,7 +1823,9 @@ export default function EventPlanningPage() {
                         value={
                           predictionContext
                             ? formatINRPrecise(predictionContext.predicted_price)
-                            : 'Not predicted'
+                            : predictionState.loading
+                            ? 'Calculating...'
+                            : 'Awaiting prediction'
                         }
                         disabled
                       />
@@ -1656,9 +1909,9 @@ export default function EventPlanningPage() {
                       variant="primary"
                       iconRight={ArrowRight}
                       onClick={handleProceedToStep2}
-                      disabled={submitting}
+                      disabled={submitting || predictionState.loading}
                     >
-                      Next: Passengers
+                      {predictionState.loading ? 'Predicting Airfare...' : 'Next: Passengers'}
                     </Button>
                   </div>
                 </div>
@@ -1668,23 +1921,11 @@ export default function EventPlanningPage() {
 
           <div className="lg:sticky lg:top-6">
             <PredictionSummaryCard
-              predictionContext={predictionContext}
-              formSourceCity={sourceCity}
-              formDestinationCity={destinationCity}
-              formDepartureDate={departureDate}
-              onPredictionAttached={(nextContext) => {
-                setPredictionContext({
-                  ...nextContext,
-                  source_module: 'planner_manual_predict',
-                });
-                setUseManualFareOverride(false);
-                if (nextContext.airline) setAirline(nextContext.airline);
-                if (nextContext.class) setTravelClass(nextContext.class);
-                if (nextContext.duration !== null && nextContext.duration !== undefined) {
-                  setFlightDuration(String(nextContext.duration));
-                }
-                if (nextContext.stops) setStops(nextContext.stops);
-              }}
+              predictionState={predictionState}
+              isInheritedLocked={isInheritedLocked}
+              flightInputs={plannerFlightInputs}
+              onFlightInputChange={handleFlightPreferenceChange}
+              onChangeTripInEstimator={handleChangeTripInEstimator}
               onOpenFullEstimator={() => navigate('/fare-estimator')}
             />
           </div>
@@ -1734,28 +1975,16 @@ export default function EventPlanningPage() {
               />
             </div>
 
-            <div className="lg:sticky lg:top-6">
-              <PredictionSummaryCard
-                predictionContext={predictionContext}
-                formSourceCity={sourceCity}
-                formDestinationCity={destinationCity}
-                formDepartureDate={departureDate}
-                onPredictionAttached={(nextContext) => {
-                  setPredictionContext({
-                    ...nextContext,
-                    source_module: 'planner_manual_predict',
-                  });
-                  setUseManualFareOverride(false);
-                  if (nextContext.airline) setAirline(nextContext.airline);
-                  if (nextContext.class) setTravelClass(nextContext.class);
-                  if (nextContext.duration !== null && nextContext.duration !== undefined) {
-                    setFlightDuration(String(nextContext.duration));
-                  }
-                  if (nextContext.stops) setStops(nextContext.stops);
-                }}
-                onOpenFullEstimator={() => navigate('/fare-estimator')}
-              />
-            </div>
+          <div className="lg:sticky lg:top-6">
+            <PredictionSummaryCard
+              predictionState={predictionState}
+              isInheritedLocked={isInheritedLocked}
+              flightInputs={plannerFlightInputs}
+              onFlightInputChange={handleFlightPreferenceChange}
+              onChangeTripInEstimator={handleChangeTripInEstimator}
+              onOpenFullEstimator={() => navigate('/fare-estimator')}
+            />
+          </div>
           </div>
         </div>
       )}
@@ -1799,28 +2028,16 @@ export default function EventPlanningPage() {
               />
             </div>
 
-            <div className="lg:sticky lg:top-6">
-              <PredictionSummaryCard
-                predictionContext={predictionContext}
-                formSourceCity={sourceCity}
-                formDestinationCity={destinationCity}
-                formDepartureDate={departureDate}
-                onPredictionAttached={(nextContext) => {
-                  setPredictionContext({
-                    ...nextContext,
-                    source_module: 'planner_manual_predict',
-                  });
-                  setUseManualFareOverride(false);
-                  if (nextContext.airline) setAirline(nextContext.airline);
-                  if (nextContext.class) setTravelClass(nextContext.class);
-                  if (nextContext.duration !== null && nextContext.duration !== undefined) {
-                    setFlightDuration(String(nextContext.duration));
-                  }
-                  if (nextContext.stops) setStops(nextContext.stops);
-                }}
-                onOpenFullEstimator={() => navigate('/fare-estimator')}
-              />
-            </div>
+          <div className="lg:sticky lg:top-6">
+            <PredictionSummaryCard
+              predictionState={predictionState}
+              isInheritedLocked={isInheritedLocked}
+              flightInputs={plannerFlightInputs}
+              onFlightInputChange={handleFlightPreferenceChange}
+              onChangeTripInEstimator={handleChangeTripInEstimator}
+              onOpenFullEstimator={() => navigate('/fare-estimator')}
+            />
+          </div>
           </div>
         </div>
       )}
@@ -1853,28 +2070,16 @@ export default function EventPlanningPage() {
               />
             </div>
 
-            <div className="lg:sticky lg:top-6">
-              <PredictionSummaryCard
-                predictionContext={predictionContext}
-                formSourceCity={sourceCity}
-                formDestinationCity={destinationCity}
-                formDepartureDate={departureDate}
-                onPredictionAttached={(nextContext) => {
-                  setPredictionContext({
-                    ...nextContext,
-                    source_module: 'planner_manual_predict',
-                  });
-                  setUseManualFareOverride(false);
-                  if (nextContext.airline) setAirline(nextContext.airline);
-                  if (nextContext.class) setTravelClass(nextContext.class);
-                  if (nextContext.duration !== null && nextContext.duration !== undefined) {
-                    setFlightDuration(String(nextContext.duration));
-                  }
-                  if (nextContext.stops) setStops(nextContext.stops);
-                }}
-                onOpenFullEstimator={() => navigate('/fare-estimator')}
-              />
-            </div>
+          <div className="lg:sticky lg:top-6">
+            <PredictionSummaryCard
+              predictionState={predictionState}
+              isInheritedLocked={isInheritedLocked}
+              flightInputs={plannerFlightInputs}
+              onFlightInputChange={handleFlightPreferenceChange}
+              onChangeTripInEstimator={handleChangeTripInEstimator}
+              onOpenFullEstimator={() => navigate('/fare-estimator')}
+            />
+          </div>
           </div>
         </div>
       )}

@@ -24,6 +24,7 @@ import {
 import { formatDate } from '../../../../shared/utilities/formatters';
 import { formatINRPrecise } from '../predictionContext';
 import BookingReceipt from '../../../shubham/booking/BookingReceipt';
+import CustomerProposalWorkspace from '../../../proposals/CustomerProposalWorkspace';
 import {
   DEMO_PAYMENT_STATUS_OPTIONS,
   PAYMENT_METHOD_OPTIONS,
@@ -265,8 +266,11 @@ export default function PlannerReviewAndSaveStep({
               />
 
               <p className="text-[11px] text-[#64748B] leading-relaxed">
-                No real bank transfer occurs here. Selecting Paid, Not Paid, or Failed updates the
-                demonstration stamp on the saved booking and receipt.
+                {demoPaymentStatus === 'Not Paid'
+                  ? 'Not Paid selected: Saving stores this trip in Events without issuing a receipt and launches the Customer Proposal Generator.'
+                  : demoPaymentStatus === 'Paid'
+                  ? 'Paid selected: Saving records settlement on the event and generates the official PDF Payment Receipt.'
+                  : 'Failed selected: Records failed payment status without generating a customer proposal.'}
               </p>
 
               {!savedEvent ? (
@@ -277,10 +281,15 @@ export default function PlannerReviewAndSaveStep({
                   fullWidth
                   icon={Save}
                   loading={submitting}
+                  disabled={!budgetIntelligence?.isBudgetStepValid || !predictionContext}
                   onClick={() => onConfirmFinalSave({ issueInitialQuotation: true })}
                 >
                   {submitting
-                    ? 'Saving Event, Booking & Receipt...'
+                    ? 'Saving Event & Workflow...'
+                    : demoPaymentStatus === 'Not Paid'
+                    ? 'Save Event & Open Proposal Generator'
+                    : demoPaymentStatus === 'Failed'
+                    ? 'Save Event (Payment Failed)'
                     : 'Confirm & Save Event & Receipt'}
                 </Button>
               ) : (
@@ -361,41 +370,68 @@ export default function PlannerReviewAndSaveStep({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                icon={Printer}
-                onClick={() => window.print()}
-              >
-                Print Receipt
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                icon={Download}
-                onClick={handleDownloadPdf}
-              >
-                Download PDF Receipt
-              </Button>
-            </div>
+            {demoPaymentStatus === 'Paid' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  icon={Printer}
+                  onClick={() => window.print()}
+                >
+                  Print Receipt
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={handleDownloadPdf}
+                >
+                  Download PDF Receipt
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </Card>
 
-      {/* Embedded Corporate Travel Receipt */}
-      <Card
-        title={
-          savedEventBooking
-            ? `Corporate Event Receipt — ${savedEventBooking.receipt_number}`
-            : 'Receipt Preview (Save Above to Issue Official Booking Reference)'
-        }
-        subtitle="Consistent SKYBUDGET corporate format matching My Bookings and PDF export"
-      >
-        <BookingReceipt booking={previewBookingModel} showActions />
-      </Card>
+      {/* OPTION B: Payment Status = Not Paid -> Launch Customer Proposal Generator (NO Receipt!) */}
+      {savedEvent && demoPaymentStatus === 'Not Paid' && (
+        <Card
+          title={`Customer Proposal Generator — ${savedEvent.event_code}`}
+          subtitle="Generate a branded 3-template PDF proposal & compose customer email. Payment Receipt unlocks once settled to Paid in Events."
+        >
+          <CustomerProposalWorkspace
+            event={{
+              ...savedEvent,
+              payment_status: 'Not Paid',
+              linked_booking: savedEventBooking || null,
+            }}
+            linkedBooking={savedEventBooking}
+            onOpenEventsDirectory={onOpenEventsDirectory}
+            onResetWorkflow={onPlanAnotherEvent}
+          />
+        </Card>
+      )}
+
+      {/* OPTION A: Payment Status = Paid (or pre-save Paid preview) -> Official Receipt */}
+      {demoPaymentStatus !== 'Not Paid' && (savedEvent || demoPaymentStatus === 'Paid') && (
+        <Card
+          title={
+            savedEventBooking
+              ? `Corporate Event Receipt — ${savedEventBooking.receipt_number}`
+              : 'Receipt Preview (Save Above to Issue Official Booking Reference)'
+          }
+          subtitle={
+            demoPaymentStatus === 'Failed'
+              ? 'Payment Failed status recorded; no customer proposal generated.'
+              : 'Consistent SKYBUDGET corporate format matching My Bookings and PDF export'
+          }
+        >
+          <BookingReceipt booking={previewBookingModel} showActions />
+        </Card>
+      )}
     </div>
   );
 }

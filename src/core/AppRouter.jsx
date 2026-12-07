@@ -39,6 +39,11 @@ import {
   ReportsPage,
 } from '../modules/vishwa';
 
+// Smart India Explorer Module
+import SmartIndiaExplorerPage from '../modules/india-explorer/SmartIndiaExplorerPage';
+import CityExplorationPage from '../modules/india-explorer/pages/CityExplorationPage';
+import MultiCityJourneyPlannerPage from '../modules/journey-planner/pages/MultiCityJourneyPlannerPage';
+
 export default function AppRouter() {
   return (
     <BrowserRouter>
@@ -56,6 +61,9 @@ export default function AppRouter() {
           <Route path="/travellers/assignments" element={<TravelAssignmentsPage />} />
           <Route path="/booking" element={<BookingFlowPage />} />
           <Route path="/my-bookings" element={<MyBookingsPage />} />
+          <Route path="/india-explorer" element={<SmartIndiaExplorerPage />} />
+          <Route path="/india-explorer/journey-planner" element={<MultiCityJourneyPlannerPage />} />
+          <Route path="/india-explorer/:citySlug" element={<CityExplorationPage />} />
 
           {/* Airfare Intelligence */}
           <Route path="/fare-estimator" element={<FareEstimatorPage />} />

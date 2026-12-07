@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { buildPredictionInputKey } from '../../shubham/fare-estimator/fareEstimatorDefaults';
+
 export const PLANNER_STEPS = [
   {
     id: 1,
@@ -98,6 +100,19 @@ export function buildPlannerPredictionContext({
     predicted_at: predictionMeta?.predictedAtIso || new Date().toISOString(),
     predicted_at_display: predictionMeta?.predictedAt || '',
     prediction_id: predictionResult.prediction_id || predictionResult.id || null,
+    input_key: buildPredictionInputKey({
+      sourceCity: submittedSnapshot.source_city || '',
+      destinationCity: submittedSnapshot.destination_city || '',
+      departureDate: predictionMeta?.departureDate || '',
+      bookingDate: predictionMeta?.bookingDate || '',
+      airline: submittedSnapshot.airline || '',
+      flight: predictionResult.flight || submittedSnapshot.flight || '',
+      departureTime: submittedSnapshot.departure_time || '',
+      arrivalTime: submittedSnapshot.arrival_time || '',
+      stops: submittedSnapshot.stops || '',
+      classType: submittedSnapshot.class || predictionResult.class || '',
+      duration: submittedSnapshot.duration,
+    }),
     model: predictionResult.model || 'CatBoost Regressor',
     model_version:
       predictionResult.model_version !== undefined && predictionResult.model_version !== null
@@ -145,6 +160,21 @@ export function normalizeIncomingPredictionContext(rawContext) {
       ? String(rawContext.predicted_at_display)
       : '',
     prediction_id: rawContext.prediction_id ? String(rawContext.prediction_id) : null,
+    input_key: rawContext.input_key
+      ? String(rawContext.input_key)
+      : buildPredictionInputKey({
+          sourceCity: rawContext.source_city,
+          destinationCity: rawContext.destination_city,
+          departureDate: rawContext.departure_date,
+          bookingDate: rawContext.booking_date,
+          airline: rawContext.airline,
+          flight: rawContext.flight,
+          departureTime: rawContext.departure_time,
+          arrivalTime: rawContext.arrival_time,
+          stops: rawContext.stops,
+          classType: rawContext.class,
+          duration: rawContext.duration,
+        }),
     model: rawContext.model ? String(rawContext.model) : 'CatBoost Regressor',
     model_version: rawContext.model_version ? String(rawContext.model_version) : null,
     route: rawContext.route

@@ -55,8 +55,10 @@ export default function PlannerBudgetOverviewStep({
     remainingBudget,
     budgetUtilizationPct,
     hasConfiguredBudget,
+    budgetMissingOrZero,
     isOverAllocated,
     overAllocationBlocked,
+    isBudgetStepValid,
     fieldErrors,
     statusLabel,
     statusVariant,
@@ -246,16 +248,18 @@ export default function PlannerBudgetOverviewStep({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#FAF7EF] p-4 rounded-xl border border-[#DFD8CA]">
               <Input
-                label="Total Estimated Event Budget (₹ INR)"
+                label="Overall Event Budget (₹ INR)"
+                required
                 type="number"
-                min="0"
+                min="1"
                 step="0.01"
                 value={totalEventBudgetInput}
                 error={fieldErrors.totalEventBudget || ''}
+                helperText="Required (> ₹0.00). Accounts for predicted airfare plus accommodation, meals, transfers, and other event expenses."
                 onChange={(e) => onChangeTotalEventBudgetInput(e.target.value)}
-                placeholder="e.g. 75000"
+                placeholder="e.g. 25000"
               />
 
               <Input
@@ -265,6 +269,15 @@ export default function PlannerBudgetOverviewStep({
                 placeholder={`${eventDetails.resolvedEventName || 'Event'} — Budget`}
               />
             </div>
+
+            {budgetMissingOrZero && (
+              <div className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-3.5 text-xs text-[#92400E] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  A valid positive <strong>Overall Event Budget</strong> (&gt; ₹0.00) is required to finalize this event plan. Note that predicted airfare ({formatINRPrecise(finalEstimatedAirfare)}) is included as a component of overall event expenses, alongside lodging, food, and local transfers.
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {categoryBreakdownRows.map((cat) => (
@@ -379,7 +392,7 @@ export default function PlannerBudgetOverviewStep({
               variant="primary"
               iconRight={ArrowRight}
               onClick={onProceedToStep5}
-              disabled={overAllocationBlocked}
+              disabled={!isBudgetStepValid}
             >
               Next: Payment &amp; Receipt
             </Button>

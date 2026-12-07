@@ -13,7 +13,8 @@ import {
   SlidersHorizontal,
   ChevronDown,
   Calculator,
-  Info,
+  Lock,
+  RefreshCw,
 } from 'lucide-react';
 import {
   Card,
@@ -28,19 +29,10 @@ import {
   CATBOOST_CLASSES,
   CATBOOST_STOPS,
   CATBOOST_TIMES,
-  DEFAULT_ADVANCED_PREFERENCES,
-  buildCatBoostPredictionPayload,
   calculateDaysLeft,
   formatCatBoostLabel,
-  getLocalTodayIso,
-  validateEstimatorInputs,
 } from '../../../shubham/fare-estimator/fareEstimatorDefaults';
-import { predictAirfare } from '../../../../services/predictionService';
-import { getCachedSettings } from '../../../../services/settingsService';
-import {
-  buildPlannerPredictionContext,
-  formatINRPrecise,
-} from '../predictionContext';
+import { formatINRPrecise } from '../predictionContext';
 
 function formatReadableDate(iso) {
   if (!iso) return 'Not set';
@@ -54,131 +46,56 @@ function formatReadableDate(iso) {
 }
 
 export default function PredictionSummaryCard({
-  predictionContext,
-  formSourceCity,
-  formDestinationCity,
-  formDepartureDate,
-  onPredictionAttached,
+  predictionState,
+  isInheritedLocked = false,
+  flightInputs,
+  onFlightInputChange,
+  onChangeTripInEstimator,
   onOpenFullEstimator,
 }) {
   const [prefsOpen, setPrefsOpen] = useState(false);
-  const [airline, setAirline] = useState(
-    () =>
-      predictionContext?.airline ||
-      getCachedSettings().travelPreferences.defaultAirline ||
-      DEFAULT_ADVANCED_PREFERENCES.airline
-  );
-  const [classType, setClassType] = useState(
-    () =>
-      predictionContext?.class ||
-      getCachedSettings().travelPreferences.defaultTravelClass ||
-      DEFAULT_ADVANCED_PREFERENCES.classType
-  );
-  const [stops, setStops] = useState(
-    () =>
-      predictionContext?.stops ||
-      getCachedSettings().travelPreferences.defaultStops ||
-      DEFAULT_ADVANCED_PREFERENCES.stops
-  );
-  const [departureTime, setDepartureTime] = useState(
-    () =>
-      predictionContext?.departure_time ||
-      getCachedSettings().travelPreferences.defaultDepartureTime ||
-      DEFAULT_ADVANCED_PREFERENCES.departureTime
-  );
-  const [arrivalTime, setArrivalTime] = useState(
-    () =>
-      predictionContext?.arrival_time ||
-      getCachedSettings().travelPreferences.defaultArrivalTime ||
-      DEFAULT_ADVANCED_PREFERENCES.arrivalTime
-  );
-  const [duration, setDuration] = useState(
-    () =>
-      (predictionContext?.duration ? String(predictionContext.duration) : '') ||
-      getCachedSettings().travelPreferences.defaultDuration ||
-      DEFAULT_ADVANCED_PREFERENCES.duration
-  );
-  const [bookingDate, setBookingDate] = useState(
-    () => predictionContext?.booking_date || getLocalTodayIso()
-  );
 
-  const [predicting, setPredicting] = useState(false);
-  const [predictError, setPredictError] = useState('');
+  const predictionContext = predictionState?.predictionContext || null;
+  const previousContext = predictionState?.previousContext || null;
+  const status = predictionState?.status || 'incomplete';
+  const loading = Boolean(predictionState?.loading);
+  const error = predictionState?.error || '';
+  const isValid = Boolean(predictionState?.isValid);
 
-  const routeOrDateChanged = Boolean(
-    predictionContext &&
-      (formSourceCity !== predictionContext.source_city ||
-        formDestinationCity !== predictionContext.destination_city ||
-        (formDepartureDate &&
-          predictionContext.departure_date &&
-          formDepartureDate !== predictionContext.departure_date))
+  const daysLeftPreview = calculateDaysLeft(flightInputs?.bookingDate, flightInputs?.departureDate);
+
+  const statusBadge = isInheritedLocked ? (
+    <Badge variant="success" size="sm" icon={Lock}>
+      Inherited &amp; Locked
+    </Badge>
+  ) : status === 'verified' ? (
+    <Badge variant="success" size="sm" dot>
+      <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+      CatBoost Verified
+    </Badge>
+  ) : loading ? (
+    <Badge variant="warning" size="sm">
+      <RefreshCw className="w-3 h-3 animate-spin" aria-hidden="true" />
+      Predicting Fare...
+    </Badge>
+  ) : error ? (
+    <Badge variant="error" size="sm">
+      <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+      Prediction Required
+    </Badge>
+  ) : (
+    <Badge variant="neutral" size="sm">
+      Awaiting Route &amp; Date
+    </Badge>
   );
-
-  const handleRunCatBoostPrediction = async () => {
-    setPredictError('');
-    const validationErr = validateEstimatorInputs({
-      sourceCity: formSourceCity,
-      destinationCity: formDestinationCity,
-      bookingDate,
-      departureDate: formDepartureDate,
-      duration,
-    });
-    if (validationErr) {
-      setPredictError(validationErr);
-      return;
-    }
-
-    const payload = buildCatBoostPredictionPayload({
-      airline,
-      sourceCity: formSourceCity,
-      destinationCity: formDestinationCity,
-      departureTime,
-      arrivalTime,
-      stops,
-      classType,
-      duration,
-      bookingDate,
-      departureDate: formDepartureDate,
-    });
-
-    setPredicting(true);
-    try {
-      const result = await predictAirfare(payload);
-      const now = new Date();
-      const nextContext = buildPlannerPredictionContext({
-        predictionResult: result,
-        submittedSnapshot: payload,
-        predictionMeta: {
-          departureDate: formDepartureDate,
-          bookingDate,
-          predictedAtIso: now.toISOString(),
-          predictedAt: now.toLocaleString('en-IN', {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          }),
-        },
-      });
-      if (nextContext) {
-        onPredictionAttached?.(nextContext);
-      }
-    } catch (err) {
-      setPredictError(
-        err?.message || 'Failed to generate CatBoost airfare prediction for this event.'
-      );
-    } finally {
-      setPredicting(false);
-    }
-  };
-
-  const daysLeftPreview = calculateDaysLeft(bookingDate, formDepartureDate);
 
   return (
     <Card
       title="Prediction Summary Card"
       subtitle={
-        predictionContext
-          ? 'Imported CatBoost airfare context attached to this plan'
-          : 'Optional CatBoost airfare estimate for this route'
+        isInheritedLocked
+          ? 'Locked CatBoost airfare prediction imported from AI Fare Estimator'
+          : 'Live CatBoost airfare estimate synced with your Step 1 itinerary & flight preferences'
       }
     >
       <div className="space-y-4">
@@ -187,47 +104,64 @@ export default function PredictionSummaryCard({
           <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
             Prediction Status
           </span>
-          {predictionContext ? (
-            <Badge variant="success" size="sm" dot>
-              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-              CatBoost Verified
-            </Badge>
-          ) : (
-            <Badge variant="neutral" size="sm">
-              No Prediction Attached
-            </Badge>
-          )}
+          {statusBadge}
         </div>
 
-        {predictionContext ? (
+        {/* Loading State (also cleanly hides/replaces stale fare when inputs changed!) */}
+        {loading && (
+          <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 space-y-2 text-xs text-[#92400E]">
+            <div className="flex items-center gap-2 font-semibold">
+              <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-[#D97706]" aria-hidden="true" />
+              <span>Refreshing live CatBoost airfare prediction...</span>
+            </div>
+            <p className="text-[11px] leading-relaxed">
+              Evaluating{' '}
+              <strong>
+                {flightInputs?.sourceCity || 'Origin'} → {flightInputs?.destinationCity || 'Destination'}
+              </strong>{' '}
+              ({formatReadableDate(flightInputs?.departureDate)} ·{' '}
+              {formatCatBoostLabel(flightInputs?.airline)} · {flightInputs?.classType} ·{' '}
+              {formatCatBoostLabel(flightInputs?.stops)} · {flightInputs?.duration} hrs). Progression stays paused until the updated prediction completes.
+            </p>
+            {previousContext && (
+              <p className="text-[11px] text-[#78350F] border-t border-[#FDE68A] pt-1.5 tabular-nums">
+                Previous estimate ({formatINRPrecise(previousContext.predicted_price)}) was invalidated due to edited flight inputs.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Valid Verified Prediction */}
+        {!loading && isValid && predictionContext && (
           <>
-            {/* Predicted Fare Highlight */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F6F8FC] p-4 space-y-2">
+            <div className="rounded-xl border border-[#DFD8CA] bg-gradient-to-br from-[#FAF7EF] to-[#F3F7FD] p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#142B4A]">
                   Predicted Fare (Per Passenger)
                 </span>
-                <span className="text-[11px] font-medium text-[#64748B]">
-                  {predictionContext.currency || 'INR'}
-                </span>
+                {predictionContext.prediction_id && (
+                  <span className="text-[11px] font-mono font-semibold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded border border-[#2563EB]/20">
+                    {predictionContext.prediction_id}
+                  </span>
+                )}
               </div>
               <p className="text-2xl sm:text-3xl font-bold text-[#142B4A] tracking-tight tabular-nums">
                 {formatINRPrecise(predictionContext.predicted_price)}
               </p>
-              <div className="pt-2 border-t border-[#E2E8F0] flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
+              <div className="pt-2 border-t border-[#E5DFD2] flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>AI PREDICTED FARE — NOT A LIVE TICKET PRICE</span>
               </div>
             </div>
 
-            {/* Key Route & Flight Attributes */}
-            <div className="divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-xs">
+            {/* Key Route & Complete Flight Attributes */}
+            <div className="divide-y divide-[#EAE3D5] rounded-xl border border-[#DFD8CA] bg-[#FFFFFF] text-xs">
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <span className="text-[#64748B] flex items-center gap-1.5">
                   <Plane className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
                   Route
                 </span>
-                <span className="font-semibold text-[#172033] text-right">
+                <span className="font-semibold text-[#142B4A] text-right">
                   {predictionContext.source_city} → {predictionContext.destination_city}
                 </span>
               </div>
@@ -237,50 +171,45 @@ export default function PredictionSummaryCard({
                   <Calendar className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
                   Departure Date
                 </span>
-                <span className="font-semibold text-[#172033] tabular-nums">
+                <span className="font-semibold text-[#142B4A] tabular-nums">
                   {formatReadableDate(predictionContext.departure_date)}
                 </span>
               </div>
 
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                <span className="text-[#64748B]">Airline</span>
-                <span className="font-semibold text-[#172033]">
-                  {predictionContext.airline
-                    ? formatCatBoostLabel(predictionContext.airline)
-                    : 'Not specified'}
+                <span className="text-[#64748B]">Airline &amp; Flight</span>
+                <span className="font-semibold text-[#142B4A]">
+                  {formatCatBoostLabel(predictionContext.airline)} ({predictionContext.flight || 'AI-505'})
                 </span>
               </div>
 
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <span className="text-[#64748B]">Travel Class</span>
-                <span className="font-semibold text-[#172033]">
-                  {predictionContext.class || 'Not specified'}
+                <span className="font-semibold text-[#142B4A]">
+                  {predictionContext.class || 'Economy'}
                 </span>
               </div>
 
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <span className="text-[#64748B]">Stops &amp; Duration</span>
-                <span className="font-semibold text-[#172033] tabular-nums text-right">
-                  {predictionContext.stops ? formatCatBoostLabel(predictionContext.stops) : '—'}
-                  {predictionContext.duration ? ` · ${predictionContext.duration} hrs` : ''}
+                <span className="font-semibold text-[#142B4A] tabular-nums text-right">
+                  {formatCatBoostLabel(predictionContext.stops)} · {predictionContext.duration} hrs
                 </span>
               </div>
 
-              {(predictionContext.departure_time || predictionContext.arrival_time) && (
-                <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                  <span className="text-[#64748B]">Timing Window</span>
-                  <span className="font-medium text-[#172033] text-right">
-                    {formatCatBoostLabel(predictionContext.departure_time || '—')} →{' '}
-                    {formatCatBoostLabel(predictionContext.arrival_time || '—')}
-                  </span>
-                </div>
-              )}
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-[#64748B]">Timing Window</span>
+                <span className="font-medium text-[#142B4A] text-right">
+                  {formatCatBoostLabel(predictionContext.departure_time)} →{' '}
+                  {formatCatBoostLabel(predictionContext.arrival_time)}
+                </span>
+              </div>
 
               {predictionContext.days_left !== null &&
                 predictionContext.days_left !== undefined && (
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                     <span className="text-[#64748B]">Booking Lead Window</span>
-                    <span className="font-medium text-[#172033] tabular-nums">
+                    <span className="font-medium text-[#142B4A] tabular-nums">
                       {predictionContext.days_left}{' '}
                       {predictionContext.days_left === 1 ? 'day' : 'days'} ahead
                     </span>
@@ -297,69 +226,79 @@ export default function PredictionSummaryCard({
                 </div>
               )}
             </div>
+          </>
+        )}
 
-            {/* Route/Date Divergence Notice */}
-            {routeOrDateChanged && (
-              <div className="rounded-lg border border-[#F59E0B]/40 bg-[#FFFBEB] p-3 space-y-2 text-xs text-[#92400E]">
-                <div className="flex items-start gap-2">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" aria-hidden="true" />
-                  <p>
-                    Event route or departure date was edited in Step 1. Your original{' '}
-                    <strong className="tabular-nums">
-                      {formatINRPrecise(predictionContext.predicted_price)}
-                    </strong>{' '}
-                    prediction remains preserved until you choose to re-predict.
-                  </p>
-                </div>
+        {/* Incomplete State (No 3 essential trip inputs yet in Direct Mode) */}
+        {!loading && !isValid && !error && (
+          <div className="rounded-xl border border-[#DFD8CA] bg-[#FAF7EF] p-3.5 space-y-2 text-xs">
+            <p className="font-semibold text-[#142B4A]">
+              Direct Planning Auto-Prediction
+            </p>
+            <p className="text-[#5B6B82] leading-relaxed">
+              Select <strong className="text-[#142B4A]">Source City</strong>,{' '}
+              <strong className="text-[#142B4A]">Destination City</strong>, and{' '}
+              <strong className="text-[#142B4A]">Departure Date</strong> to automatically generate a genuine CatBoost airfare estimate using your configured flight defaults.
+            </p>
+            <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>AI PREDICTED FARE — NOT A LIVE TICKET PRICE</span>
+            </div>
+          </div>
+        )}
+
+        {/* Validation / API Error State (never substitutes fabricated fare) */}
+        {!loading && error && (
+          <Notification
+            variant="error"
+            title="Prediction unavailable / invalid inputs"
+            message={error}
+            action={
+              predictionState?.status === 'error' && typeof predictionState?.retry === 'function' ? (
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  icon={Sparkles}
-                  loading={predicting}
-                  onClick={handleRunCatBoostPrediction}
-                  className="w-full"
+                  variant="danger"
+                  icon={RefreshCw}
+                  onClick={predictionState.retry}
                 >
-                  Re-Predict for Updated Route
+                  Retry Prediction
                 </Button>
-              </div>
-            )}
-          </>
-        ) : (
-          /* Manual Entry Mode — No Prediction Imported */
-          <div className="space-y-3.5">
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F6F8FC] p-3.5 space-y-2">
-              <p className="text-xs font-semibold text-[#172033]">
-                Direct Planning Mode (Optional Prediction)
-              </p>
-              <p className="text-xs text-[#64748B] leading-relaxed">
-                You opened Event Planner without a pre-computed fare estimate. You can save the
-                event directly, or run the CatBoost model for{' '}
-                <strong className="text-[#172033]">
-                  {formSourceCity || 'Origin'} → {formDestinationCity || 'Destination'}
-                </strong>{' '}
-                ({formDepartureDate ? formatReadableDate(formDepartureDate) : 'select date'}).
-              </p>
-              <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>AI PREDICTED FARE — NOT A LIVE TICKET PRICE</span>
-              </div>
-            </div>
+              ) : null
+            }
+          />
+        )}
 
-            {/* Optional CatBoost Flight Parameters */}
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] overflow-hidden">
+        {/* Mode B: Change Trip button back to AI Fare Estimator */}
+        {isInheritedLocked ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon={Calculator}
+            onClick={onChangeTripInEstimator}
+            className="w-full"
+          >
+            Change Trip in AI Fare Estimator
+          </Button>
+        ) : (
+          /* Mode A: Direct Customizable CatBoost Flight Preferences (synced cleanly with Step 1) */
+          <div className="space-y-3">
+            <div className="rounded-xl border border-[#DFD8CA] bg-[#FFFFFF] overflow-hidden">
               <button
                 type="button"
                 aria-expanded={prefsOpen}
                 onClick={() => setPrefsOpen((prev) => !prev)}
-                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#172033] hover:bg-[#F6F8FC] transition-colors cursor-pointer"
+                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#142B4A] hover:bg-[#FAF7EF] transition-colors cursor-pointer"
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-                  Flight Preferences ({formatCatBoostLabel(airline)} · {classType})
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#2563EB] shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    Customize Flight ({formatCatBoostLabel(flightInputs?.airline)} · {flightInputs?.classType})
+                  </span>
                 </span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-[#64748B] transition-transform ${
+                  className={`w-3.5 h-3.5 text-[#64748B] shrink-0 transition-transform ${
                     prefsOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -367,26 +306,32 @@ export default function PredictionSummaryCard({
               </button>
 
               {prefsOpen && (
-                <div className="p-3 border-t border-[#E2E8F0] bg-[#F6F8FC]/60 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="p-3 border-t border-[#EAE3D5] bg-[#FAF7EF]/60 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Select
                     label="Airline"
                     size="sm"
-                    value={airline}
-                    onChange={(e) => setAirline(e.target.value)}
+                    value={flightInputs?.airline || ''}
+                    onChange={(e) => onFlightInputChange('airline', e.target.value)}
                     options={CATBOOST_AIRLINES}
+                  />
+                  <Input
+                    label="Flight Number"
+                    size="sm"
+                    value={flightInputs?.flight || ''}
+                    onChange={(e) => onFlightInputChange('flight', e.target.value)}
                   />
                   <Select
                     label="Class"
                     size="sm"
-                    value={classType}
-                    onChange={(e) => setClassType(e.target.value)}
+                    value={flightInputs?.classType || 'Economy'}
+                    onChange={(e) => onFlightInputChange('classType', e.target.value)}
                     options={CATBOOST_CLASSES}
                   />
                   <Select
                     label="Stops"
                     size="sm"
-                    value={stops}
-                    onChange={(e) => setStops(e.target.value)}
+                    value={flightInputs?.stops || 'one'}
+                    onChange={(e) => onFlightInputChange('stops', e.target.value)}
                     options={CATBOOST_STOPS}
                   />
                   <Input
@@ -396,74 +341,52 @@ export default function PredictionSummaryCard({
                     step="0.05"
                     min="0.1"
                     max="48"
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value)}
+                    value={flightInputs?.duration || ''}
+                    onChange={(e) => onFlightInputChange('duration', e.target.value)}
                   />
                   <Select
                     label="Departure Time"
                     size="sm"
-                    value={departureTime}
-                    onChange={(e) => setDepartureTime(e.target.value)}
+                    value={flightInputs?.departureTime || 'Morning'}
+                    onChange={(e) => onFlightInputChange('departureTime', e.target.value)}
                     options={CATBOOST_TIMES}
                   />
                   <Select
                     label="Arrival Time"
                     size="sm"
-                    value={arrivalTime}
-                    onChange={(e) => setArrivalTime(e.target.value)}
+                    value={flightInputs?.arrivalTime || 'Afternoon'}
+                    onChange={(e) => onFlightInputChange('arrivalTime', e.target.value)}
                     options={CATBOOST_TIMES}
                   />
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Booking Date"
-                      size="sm"
-                      type="date"
-                      value={bookingDate}
-                      onChange={(e) => setBookingDate(e.target.value)}
-                      helperText={
-                        daysLeftPreview !== null && daysLeftPreview >= 1 && daysLeftPreview <= 49
-                          ? `Lead window: ${daysLeftPreview} days ahead`
-                          : 'CatBoost requires departure 1–49 days after booking date'
-                      }
-                    />
-                  </div>
+                  <Input
+                    label="Booking Date"
+                    size="sm"
+                    type="date"
+                    value={flightInputs?.bookingDate || ''}
+                    onChange={(e) => onFlightInputChange('bookingDate', e.target.value)}
+                    helperText={
+                      daysLeftPreview !== null && daysLeftPreview >= 1 && daysLeftPreview <= 49
+                        ? `Lead window: ${daysLeftPreview}d`
+                        : 'Must be 1–49d before departure'
+                    }
+                  />
                 </div>
               )}
             </div>
 
-            <div className="space-y-2">
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                icon={Sparkles}
-                loading={predicting}
-                onClick={handleRunCatBoostPrediction}
-                className="w-full"
-              >
-                {predicting ? 'Predicting Airfare...' : 'Predict Airfare'}
-              </Button>
+            {typeof onOpenFullEstimator === 'function' && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                icon={Calculator}
+                icon={Sparkles}
                 onClick={onOpenFullEstimator}
                 className="w-full"
               >
                 Open Full AI Fare Estimator
               </Button>
-            </div>
+            )}
           </div>
-        )}
-
-        {predictError && (
-          <Notification
-            variant="error"
-            title="Prediction validation"
-            message={predictError}
-            onDismiss={() => setPredictError('')}
-          />
         )}
       </div>
     </Card>

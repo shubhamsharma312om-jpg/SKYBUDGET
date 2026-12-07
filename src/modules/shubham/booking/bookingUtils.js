@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { buildPredictionInputKey } from '../fare-estimator/fareEstimatorDefaults';
+
 export const MAX_BOOKING_TICKETS = 500;
 export const CABIN_SEAT_COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F'];
 export const PAYMENT_METHOD_OPTIONS = [
@@ -107,7 +109,28 @@ export function buildBookingContextFromPrediction({
     return null;
   }
 
+  const predictedPrice = roundINR(predictionResult.predicted_price);
+  const resolvedFlight = predictionResult.flight || submittedSnapshot.flight || '';
+  const resolvedDuration =
+    typeof submittedSnapshot.duration === 'number'
+      ? submittedSnapshot.duration
+      : Number(submittedSnapshot.duration) || null;
+
   return Object.freeze({
+    prediction_id: predictionResult.prediction_id || predictionResult.id || null,
+    input_key: buildPredictionInputKey({
+      sourceCity: submittedSnapshot.source_city || '',
+      destinationCity: submittedSnapshot.destination_city || '',
+      departureDate: predictionMeta?.departureDate || '',
+      bookingDate: predictionMeta?.bookingDate || '',
+      airline: submittedSnapshot.airline || '',
+      flight: resolvedFlight,
+      departureTime: submittedSnapshot.departure_time || '',
+      arrivalTime: submittedSnapshot.arrival_time || '',
+      stops: submittedSnapshot.stops || '',
+      classType: submittedSnapshot.class || predictionResult.class || 'Economy',
+      duration: resolvedDuration,
+    }),
     source_city: submittedSnapshot.source_city || '',
     destination_city: submittedSnapshot.destination_city || '',
     departure_date: predictionMeta?.departureDate || '',
@@ -117,21 +140,19 @@ export function buildBookingContextFromPrediction({
         ? submittedSnapshot.days_left
         : Number(submittedSnapshot.days_left) || null,
     airline: submittedSnapshot.airline || '',
-    flight: predictionResult.flight || submittedSnapshot.flight || '',
+    flight: resolvedFlight,
     departure_time: submittedSnapshot.departure_time || '',
     arrival_time: submittedSnapshot.arrival_time || '',
     class: submittedSnapshot.class || predictionResult.class || 'Economy',
     stops: submittedSnapshot.stops || '',
-    duration:
-      typeof submittedSnapshot.duration === 'number'
-        ? submittedSnapshot.duration
-        : Number(submittedSnapshot.duration) || null,
-    predicted_price: roundINR(predictionResult.predicted_price),
+    duration: resolvedDuration,
+    predicted_price: predictedPrice,
     currency: predictionResult.currency || 'INR',
-    model: predictionResult.model || 'CatBoost',
+    model: predictionResult.model || 'CatBoost Regressor',
     model_version: predictionResult.model_version || '',
-    predicted_at: predictionMeta?.predictedAtIso || new Date().toISOString(),
+    predicted_at: predictionResult.predicted_at || predictionMeta?.predictedAtIso || new Date().toISOString(),
     predicted_at_display: predictionMeta?.predictedAt || '',
+    source_module: 'ai_fare_estimator',
   });
 }
 

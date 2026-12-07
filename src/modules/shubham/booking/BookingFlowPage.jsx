@@ -23,6 +23,9 @@ import {
   AlertTriangle,
   QrCode,
   Info,
+  Lock,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import {
   Card,
@@ -42,7 +45,14 @@ import {
   CATBOOST_CLASSES,
   CATBOOST_TIMES,
   CATBOOST_STOPS,
+  MIN_DAYS_LEFT,
+  MAX_DAYS_LEFT,
+  addDaysToIso,
+  getLocalTodayIso,
+  getAuthoritativeDefaultFlightPreferences,
 } from '../fare-estimator/fareEstimatorDefaults';
+import { getCachedSettings } from '../../../services/settingsService';
+import { useAutoCatBoostPrediction } from '../../../shared/hooks/useAutoCatBoostPrediction';
 import {
   MAX_BOOKING_TICKETS,
   PAYMENT_METHOD_OPTIONS,
@@ -58,10 +68,12 @@ import {
 import CabinSeatMap from './CabinSeatMap';
 import BookingQrCode from './BookingQrCode';
 import BookingReceipt from './BookingReceipt';
+import CustomerProposalWorkspace from '../../proposals/CustomerProposalWorkspace';
 import {
   createBooking,
   fetchPaymentGatewayConfig,
 } from '../../../services/bookingsService';
+import { createUnpaidBookingWithEvent } from '../../../services/proposalsService';
 
 const BOOKING_SECTIONS = [
   { id: 1, label: 'Trip & Tickets', icon: Ticket },
@@ -71,12 +83,6 @@ const BOOKING_SECTIONS = [
 
 const TICKET_PRESETS = [1, 2, 5, 10, 20, 25, 30];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function defaultTomorrowIso() {
-  const dt = new Date();
-  dt.setDate(dt.getDate() + 7);
-  return dt.toISOString().slice(0, 10);
-}
 
 function generateIdempotencyKey() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -89,47 +95,72 @@ export default function BookingFlowPage() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const initialContext = useMemo(() => {
-    const stateCtx = location.state?.bookingContext;
-    if (stateCtx && stateCtx.source_city && stateCtx.destination_city) {
-      return stateCtx;
+  const authoritativeDefaults = useMemo(
+    () => getAuthoritativeDefaultFlightPreferences(getCachedSettings().travelPreferences),
+    []
+  );
+
+  const inheritedContext = useMemo(() => {
+    const candidates = [location.state?.bookingContext, getTransientBookingContext()];
+    for (const ctx of candidates) {
+      if (
+        ctx &&
+        ctx.source_city &&
+        ctx.destination_city &&
+        ctx.prediction_id &&
+        typeof ctx.predicted_price === 'number' &&
+        Number.isFinite(ctx.predicted_price) &&
+        ctx.predicted_price > 0
+      ) {
+        return ctx;
+      }
     }
-    return getTransientBookingContext();
+    return null;
   }, [location.state]);
 
-  const hasPredictedFare = Boolean(
-    initialContext &&
-      typeof initialContext.predicted_price === 'number' &&
-      initialContext.predicted_price > 0
-  );
+  const isInheritedLocked = Boolean(inheritedContext);
 
   const [section, setSection] = useState(1);
 
-  // Section 1: Always-visible Trip Fields
+  // Section 1: Always-visible Trip Fields (empty in Direct Mode until user chooses route + date; locked in Inherited Mode)
   const [sourceCity, setSourceCity] = useState(
-    () => initialContext?.source_city || 'Delhi'
+    () => inheritedContext?.source_city || ''
   );
   const [destinationCity, setDestinationCity] = useState(
-    () => initialContext?.destination_city || 'Mumbai'
+    () => inheritedContext?.destination_city || ''
   );
   const [departureDate, setDepartureDate] = useState(
-    () => initialContext?.departure_date || defaultTomorrowIso()
+    () => inheritedContext?.departure_date || ''
+  );
+  const [bookingDate] = useState(
+    () => inheritedContext?.booking_date || getLocalTodayIso()
   );
 
-  // Section 1: Collapsible Additional Flight Information (collapsed by default)
+  // Section 1: Collapsible Additional Flight Information (uses authoritative CatBoost defaults)
   const [additionalFlightOpen, setAdditionalFlightOpen] = useState(false);
-  const [airline, setAirline] = useState(() => initialContext?.airline || 'Indigo');
-  const [flightNumber, setFlightNumber] = useState(() => initialContext?.flight || '6E-2021');
-  const [travelClass, setTravelClass] = useState(() => initialContext?.class || 'Economy');
+  const [airline, setAirline] = useState(
+    () => inheritedContext?.airline || authoritativeDefaults.airline
+  );
+  const [flightNumber, setFlightNumber] = useState(
+    () => inheritedContext?.flight || authoritativeDefaults.flight
+  );
+  const [travelClass, setTravelClass] = useState(
+    () => inheritedContext?.class || authoritativeDefaults.classType
+  );
   const [departureTime, setDepartureTime] = useState(
-    () => initialContext?.departure_time || 'Morning'
+    () => inheritedContext?.departure_time || authoritativeDefaults.departureTime
   );
   const [arrivalTime, setArrivalTime] = useState(
-    () => initialContext?.arrival_time || 'Afternoon'
+    () => inheritedContext?.arrival_time || authoritativeDefaults.arrivalTime
   );
-  const [stops, setStops] = useState(() => initialContext?.stops || 'zero');
+  const [stops, setStops] = useState(
+    () => inheritedContext?.stops || authoritativeDefaults.stops
+  );
   const [durationHours, setDurationHours] = useState(
-    () => (initialContext?.duration ? String(initialContext.duration) : '2.25')
+    () =>
+      inheritedContext?.duration !== null && inheritedContext?.duration !== undefined
+        ? String(inheritedContext.duration)
+        : authoritativeDefaults.duration
   );
 
   // Section 1: Ticket Count
@@ -152,10 +183,7 @@ export default function BookingFlowPage() {
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [seatPruneWarning, setSeatPruneWarning] = useState('');
 
-  // Section 3: Fare Summary, Discounts, Additional Charges & Demonstration Payment Details
-  const [unitFareInput, setUnitFareInput] = useState(
-    hasPredictedFare ? String(initialContext.predicted_price) : '5500'
-  );
+  // Section 3: Adjustments & Demonstration Payment Details
   const [discountType, setDiscountType] = useState('NONE');
   const [discountScope, setDiscountScope] = useState('PER_PASSENGER');
   const [discountValueInput, setDiscountValueInput] = useState('');
@@ -171,8 +199,49 @@ export default function BookingFlowPage() {
   const [submitting, setSubmitting] = useState(false);
   const [gatewayConfig, setGatewayConfig] = useState(null);
   const [persistedBooking, setPersistedBooking] = useState(null);
+  const [unpaidProposalContext, setUnpaidProposalContext] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // Shared prediction consistency controller (Direct Auto-Predict & Re-Predict + Locked Inherited Mode)
+  const flightInputs = useMemo(
+    () => ({
+      sourceCity,
+      destinationCity,
+      departureDate,
+      bookingDate,
+      airline,
+      flight: flightNumber,
+      departureTime,
+      arrivalTime,
+      stops,
+      classType: travelClass,
+      duration: durationHours,
+    }),
+    [
+      sourceCity,
+      destinationCity,
+      departureDate,
+      bookingDate,
+      airline,
+      flightNumber,
+      departureTime,
+      arrivalTime,
+      stops,
+      travelClass,
+      durationHours,
+    ]
+  );
+
+  const predictionState = useAutoCatBoostPrediction({
+    inputs: flightInputs,
+    lockedContext: inheritedContext,
+    enabled: !persistedBooking,
+    origin: 'direct_booking',
+    debounceMs: 280,
+  });
+
+  const activePrediction = predictionState.predictionContext;
 
   useEffect(() => {
     fetchPaymentGatewayConfig()
@@ -181,9 +250,19 @@ export default function BookingFlowPage() {
   }, []);
 
   const activeUnitFare = useMemo(() => {
-    const parsed = Number(unitFareInput);
+    if (!predictionState.isValid || !activePrediction) return 0;
+    const parsed = Number(activePrediction.predicted_price);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  }, [unitFareInput]);
+  }, [predictionState.isValid, activePrediction]);
+
+  const minDepartureDate = useMemo(
+    () => addDaysToIso(bookingDate, MIN_DAYS_LEFT),
+    [bookingDate]
+  );
+  const maxDepartureDate = useMemo(
+    () => addDaysToIso(bookingDate, MAX_DAYS_LEFT),
+    [bookingDate]
+  );
 
   const pricing = useMemo(
     () =>
@@ -275,6 +354,17 @@ export default function BookingFlowPage() {
       setErrorMsg('Departure Date is required.');
       return false;
     }
+    if (predictionState.loading) {
+      setErrorMsg('Wait for the live CatBoost airfare prediction to finish before continuing.');
+      return false;
+    }
+    if (!predictionState.isValid || !activePrediction || activeUnitFare <= 0) {
+      setErrorMsg(
+        predictionState.error ||
+          'A valid CatBoost airfare prediction matching these flight details is required before continuing.'
+      );
+      return false;
+    }
     if (ticketCount < 1 || ticketCount > MAX_BOOKING_TICKETS) {
       setErrorMsg(`Ticket count must be between 1 and ${MAX_BOOKING_TICKETS}.`);
       return false;
@@ -288,6 +378,11 @@ export default function BookingFlowPage() {
       return false;
     }
     return true;
+  };
+
+  const handleReturnToEstimator = () => {
+    clearTransientBookingContext();
+    navigate('/fare-estimator');
   };
 
   const handleSaveBookingAndGenerateReceipt = async () => {
@@ -345,13 +440,9 @@ export default function BookingFlowPage() {
       ticket_count: ticketCount,
       seat_preferences: selectedSeats,
       passenger_details: cleanPassengers,
-      predicted_fare_per_ticket: hasPredictedFare
-        ? Number(initialContext.predicted_price)
-        : null,
+      predicted_fare_per_ticket: activeUnitFare,
       unit_fare_inr: activeUnitFare,
-      fare_source_type: hasPredictedFare && Number(unitFareInput) === Number(initialContext.predicted_price)
-        ? 'CATBOOST_PREDICTED'
-        : 'USER_ENTERED',
+      fare_source_type: 'CATBOOST_PREDICTED',
       discount_type: discountType,
       discount_scope: discountScope,
       discount_input_value: Number(discountValueInput) || 0,
@@ -359,19 +450,30 @@ export default function BookingFlowPage() {
       additional_charges_note: additionalChargesNote.trim() || null,
       payment_method: paymentMethod,
       demo_payment_status: demoPaymentStatus,
-      prediction_snapshot: initialContext || null,
+      prediction_snapshot: activePrediction || null,
       notes: bookingNotes.trim() || null,
     };
 
     submitInFlightRef.current = true;
     setSubmitting(true);
     try {
-      const created = await createBooking(payload);
-      clearTransientBookingContext();
-      setPersistedBooking(created);
-      setSuccessMsg(
-        `Booking ${created.booking_ref} saved cleanly (${created.booking_status} · Payment: ${created.payment_status}). View or download your receipt below or anytime in My Bookings.`
-      );
+      if (demoPaymentStatus === 'Not Paid') {
+        const res = await createUnpaidBookingWithEvent(payload);
+        clearTransientBookingContext();
+        setPersistedBooking(null);
+        setUnpaidProposalContext({ event: res.event, booking: res.booking });
+        setSuccessMsg(
+          `Saved unpaid trip as Event ${res.event.event_code} (Booking ${res.booking.booking_ref} · Payment: Not Paid). No receipt issued — customize and send your Customer Proposal below.`
+        );
+      } else {
+        const created = await createBooking(payload);
+        clearTransientBookingContext();
+        setUnpaidProposalContext(null);
+        setPersistedBooking(created);
+        setSuccessMsg(
+          `Booking ${created.booking_ref} saved cleanly (${created.booking_status} · Payment: ${created.payment_status}). View or download your receipt below or anytime in My Bookings.`
+        );
+      }
     } catch (err) {
       setErrorMsg(err?.message || 'Failed to save booking record in TiDB Cloud.');
     } finally {
@@ -467,7 +569,7 @@ export default function BookingFlowPage() {
                 )}
                 {item.id === 3 && (
                   <span className="ml-auto tabular-nums text-[11px] opacity-85">
-                    {formatINRPrecise(pricing.finalAmount)}
+                    {predictionState.isValid ? formatINRPrecise(pricing.finalAmount) : 'Pending Prediction'}
                   </span>
                 )}
               </button>
@@ -498,31 +600,122 @@ export default function BookingFlowPage() {
       {section === 1 && (
         <Card
           title="Trip & Tickets"
-          subtitle="Primary itinerary details, ticket quantity, and primary contact information"
+          subtitle={
+            isInheritedLocked
+              ? 'Flight details and predicted fare are locked from your AI Fare Estimator session'
+              : 'Select route & departure date to auto-predict genuine CatBoost airfare, then enter booking details'
+          }
+          action={
+            isInheritedLocked ? (
+              <Badge variant="success" size="sm" icon={Lock}>
+                Locked Estimate
+              </Badge>
+            ) : (
+              <Badge
+                variant={
+                  predictionState.isValid
+                    ? 'success'
+                    : predictionState.loading
+                    ? 'warning'
+                    : predictionState.error
+                    ? 'error'
+                    : 'neutral'
+                }
+                size="sm"
+                dot
+              >
+                {predictionState.isValid
+                  ? 'CatBoost Verified'
+                  : predictionState.loading
+                  ? 'Predicting...'
+                  : predictionState.error
+                  ? 'Prediction Required'
+                  : 'Awaiting Route'}
+              </Badge>
+            )
+          }
         >
           <div className="space-y-6">
-            {/* Always-Visible Primary Flight Fields ONLY */}
+            {/* Mode B Banner: Locked Estimator Context */}
+            {isInheritedLocked && activePrediction && (
+              <div className="rounded-xl border border-[#2563EB]/30 bg-[#EFF6FF] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-1 text-xs text-[#142B4A]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#142B4A]">
+                      <Lock className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
+                      Inherited Prediction Locked from AI Fare Estimator
+                    </span>
+                    <Badge variant="navy" size="sm">
+                      {activePrediction.prediction_id}
+                    </Badge>
+                  </div>
+                  <p className="text-[#475569]">
+                    <strong>
+                      {sourceCity} → {destinationCity}
+                    </strong>{' '}
+                    · {formatDate(departureDate)} · {formatCatBoostLabel(airline)} ({flightNumber}) ·{' '}
+                    {travelClass} · {formatCatBoostLabel(stops)} · {durationHours} hrs ·{' '}
+                    <strong className="text-[#142B4A] tabular-nums">
+                      {formatINRPrecise(activePrediction.predicted_price)}/pax
+                    </strong>
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleReturnToEstimator}
+                  disabled={Boolean(persistedBooking)}
+                  className="shrink-0"
+                >
+                  Change Flight in Estimator
+                </Button>
+              </div>
+            )}
+
+            {/* Always-Visible Primary Flight Fields */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Select
                 label="Source City"
                 required
+                placeholder="Select Source City"
                 value={sourceCity}
-                onChange={(e) => setSourceCity(e.target.value)}
+                disabled={isInheritedLocked || Boolean(persistedBooking)}
+                onChange={(e) => {
+                  setErrorMsg('');
+                  setSourceCity(e.target.value);
+                }}
                 options={CATBOOST_CITIES}
               />
               <Select
                 label="Destination City"
                 required
+                placeholder="Select Destination City"
                 value={destinationCity}
-                onChange={(e) => setDestinationCity(e.target.value)}
+                disabled={isInheritedLocked || Boolean(persistedBooking)}
+                onChange={(e) => {
+                  setErrorMsg('');
+                  setDestinationCity(e.target.value);
+                }}
                 options={CATBOOST_CITIES}
               />
               <Input
                 label="Departure Date"
                 type="date"
                 required
+                min={isInheritedLocked ? undefined : minDepartureDate}
+                max={isInheritedLocked ? undefined : maxDepartureDate}
                 value={departureDate}
-                onChange={(e) => setDepartureDate(e.target.value)}
+                disabled={isInheritedLocked || Boolean(persistedBooking)}
+                onChange={(e) => {
+                  setErrorMsg('');
+                  setDepartureDate(e.target.value);
+                }}
+                helperText={
+                  isInheritedLocked
+                    ? 'Locked from Estimator'
+                    : 'CatBoost window: 1–49 days ahead'
+                }
               />
             </div>
 
@@ -534,19 +727,21 @@ export default function BookingFlowPage() {
             />
 
             {/* Collapsible Additional Flight Information (Collapsed by default) */}
-            <div className="rounded-xl border border-[#E2E8F0] overflow-hidden">
+            <div className="rounded-xl border border-[#DFD8CA] overflow-hidden">
               <button
                 type="button"
                 aria-expanded={additionalFlightOpen}
                 onClick={() => setAdditionalFlightOpen((prev) => !prev)}
-                className="w-full px-4 py-3 bg-[#F8FAFC] hover:bg-[#F1F5F9] flex items-center justify-between text-left cursor-pointer"
+                className="w-full px-4 py-3 bg-[#FAF7EF] hover:bg-[#F3EFE4] flex items-center justify-between text-left cursor-pointer"
               >
                 <div className="text-xs">
-                  <span className="font-bold text-[#142B4A] block">
+                  <span className="font-bold text-[#142B4A] inline-flex items-center gap-1.5">
+                    {isInheritedLocked && <Lock className="w-3 h-3 text-[#2563EB]" aria-hidden="true" />}
                     Additional Flight Information
                   </span>
-                  <span className="text-[#64748B]">
-                    {formatCatBoostLabel(airline)} ({flightNumber || 'TBD'}) · {travelClass} ·{' '}
+                  <span className="text-[#64748B] block mt-0.5">
+                    {formatCatBoostLabel(airline)} ({flightNumber || 'AI-505'}) · {travelClass} ·{' '}
+                    {formatCatBoostLabel(departureTime)} → {formatCatBoostLabel(arrivalTime)} ·{' '}
                     {durationHours} hrs · {formatCatBoostLabel(stops)}
                   </span>
                 </div>
@@ -561,54 +756,145 @@ export default function BookingFlowPage() {
               </button>
 
               {additionalFlightOpen && (
-                <div className="p-4 border-t border-[#E2E8F0] bg-[#FFFFFF] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="p-4 border-t border-[#DFD8CA] bg-[#FFFFFF] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   <Select
                     label="Airline"
                     value={airline}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setAirline(e.target.value)}
                     options={CATBOOST_AIRLINES}
                   />
                   <Input
                     label="Flight Number"
                     value={flightNumber}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setFlightNumber(e.target.value)}
-                    placeholder="e.g. 6E-2021"
+                    placeholder="e.g. AI-505"
                   />
                   <Select
                     label="Travel Class"
                     value={travelClass}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setTravelClass(e.target.value)}
                     options={CATBOOST_CLASSES}
                   />
                   <Input
                     label="Flight Duration (Hrs)"
                     type="number"
-                    step="0.1"
-                    min="0.5"
+                    step="0.05"
+                    min="0.1"
+                    max="48"
                     value={durationHours}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setDurationHours(e.target.value)}
                   />
                   <Select
                     label="Departure Time"
                     value={departureTime}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setDepartureTime(e.target.value)}
                     options={CATBOOST_TIMES}
                   />
                   <Select
                     label="Arrival Time"
                     value={arrivalTime}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setArrivalTime(e.target.value)}
                     options={CATBOOST_TIMES}
                   />
                   <Select
                     label="Stops"
                     value={stops}
+                    disabled={isInheritedLocked || Boolean(persistedBooking)}
                     onChange={(e) => setStops(e.target.value)}
                     options={CATBOOST_STOPS}
                   />
                 </div>
               )}
             </div>
+
+            {/* Live CatBoost Fare Prediction Status Card (Issues 1 & 2) */}
+            {!isInheritedLocked && (
+              <div
+                className={`rounded-xl border p-4 space-y-2.5 ${
+                  predictionState.isValid
+                    ? 'border-[#BBF7D0] bg-[#F0FDF4]'
+                    : predictionState.error
+                    ? 'border-[#FCA5A5] bg-[#FEF2F2]'
+                    : predictionState.loading
+                    ? 'border-[#FDE68A] bg-[#FFFBEB]'
+                    : 'border-[#DFD8CA] bg-[#FAF7EF]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#142B4A] inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+                    Live CatBoost Fare Prediction
+                  </span>
+                  {predictionState.loading && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B45309]">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      Calculating live fare...
+                    </span>
+                  )}
+                  {predictionState.isValid && activePrediction?.prediction_id && (
+                    <Badge variant="success" size="sm">
+                      {activePrediction.prediction_id}
+                    </Badge>
+                  )}
+                </div>
+
+                {predictionState.status === 'incomplete' && (
+                  <p className="text-xs text-[#5B6B82]">
+                    Select Source City, Destination City, and Departure Date above to automatically fetch a genuine CatBoost airfare prediction for this booking.
+                  </p>
+                )}
+
+                {predictionState.status === 'loading' && (
+                  <p className="text-xs text-[#92400E]">
+                    Requesting live airfare prediction from CatBoost for{' '}
+                    <strong>
+                      {sourceCity} → {destinationCity}
+                    </strong>{' '}
+                    ({formatDate(departureDate)})...
+                  </p>
+                )}
+
+                {(predictionState.status === 'error' || predictionState.status === 'invalid_inputs') && (
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[#991B1B]">
+                    <span>{predictionState.error}</span>
+                    {predictionState.status === 'error' && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        icon={RefreshCw}
+                        onClick={predictionState.retry}
+                      >
+                        Retry Prediction
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {predictionState.isValid && activePrediction && (
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
+                    <div className="text-xs text-[#166534]">
+                      Verified estimate per passenger for{' '}
+                      <strong>
+                        {activePrediction.source_city} → {activePrediction.destination_city}
+                      </strong>{' '}
+                      ({activePrediction.days_left}d ahead · {formatCatBoostLabel(activePrediction.airline)} ·{' '}
+                      {activePrediction.class})
+                    </div>
+                    <div className="text-xl font-extrabold text-[#142B4A] tabular-nums">
+                      {formatINRPrecise(activePrediction.predicted_price)}
+                      <span className="text-[11px] font-medium text-[#64748B] ml-1">/ ticket</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Ticket & Passenger Quantity */}
             <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 sm:p-5 space-y-4">
@@ -815,6 +1101,7 @@ export default function BookingFlowPage() {
                 variant="primary"
                 size="lg"
                 iconRight={ArrowRight}
+                disabled={predictionState.loading}
                 onClick={() => {
                   setErrorMsg('');
                   if (validateSectionOne()) setSection(2);
@@ -870,16 +1157,13 @@ export default function BookingFlowPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <Input
                         label="Predicted Fare Per Passenger (₹ INR)"
-                        type="number"
-                        min="1"
-                        step="0.01"
-                        value={unitFareInput}
-                        disabled={hasPredictedFare}
-                        onChange={(e) => setUnitFareInput(e.target.value)}
+                        type="text"
+                        value={activeUnitFare > 0 ? String(activeUnitFare) : 'Awaiting verified prediction'}
+                        disabled
                         helperText={
-                          hasPredictedFare
-                            ? 'Preserved from your fare estimate.'
-                            : 'Enter fare per ticket in INR.'
+                          activePrediction?.prediction_id
+                            ? `Locked to CatBoost prediction ${activePrediction.prediction_id}.`
+                            : 'Locked to verified CatBoost prediction.'
                         }
                       />
                       <Input
@@ -952,14 +1236,14 @@ export default function BookingFlowPage() {
                       <Select
                         label="Payment Method"
                         value={paymentMethod}
-                        disabled={Boolean(persistedBooking)}
+                        disabled={Boolean(persistedBooking || unpaidProposalContext)}
                         onChange={(e) => setPaymentMethod(e.target.value)}
                         options={PAYMENT_METHOD_OPTIONS}
                       />
                       <Select
                         label="Payment Status (Manual)"
                         value={demoPaymentStatus}
-                        disabled={Boolean(persistedBooking)}
+                        disabled={Boolean(persistedBooking || unpaidProposalContext)}
                         onChange={(e) => setDemoPaymentStatus(e.target.value)}
                         options={DEMO_PAYMENT_STATUS_OPTIONS}
                       />
@@ -1071,7 +1355,7 @@ export default function BookingFlowPage() {
                       </div>
                     </div>
 
-                    {!persistedBooking ? (
+                    {!persistedBooking && !unpaidProposalContext ? (
                       <Button
                         type="button"
                         variant="primary"
@@ -1079,11 +1363,24 @@ export default function BookingFlowPage() {
                         fullWidth
                         icon={FileCheck2}
                         loading={submitting}
-                        disabled={!pricing.isValid}
+                        disabled={!pricing.isValid || !predictionState.isValid || activeUnitFare <= 0}
                         onClick={handleSaveBookingAndGenerateReceipt}
                       >
-                        Save Booking &amp; Generate Receipt
+                        {demoPaymentStatus === 'Not Paid'
+                          ? 'Save Event & Open Proposal Generator'
+                          : demoPaymentStatus === 'Failed'
+                          ? 'Save Payment Failed Record'
+                          : 'Save Booking & Generate Receipt'}
                       </Button>
+                    ) : unpaidProposalContext ? (
+                      <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#92400E]">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          Saved Event <strong>{unpaidProposalContext.event.event_code}</strong> (
+                          {unpaidProposalContext.booking.booking_ref}) · Payment: Not Paid ·
+                          Proposal Ready
+                        </span>
+                      </div>
                     ) : (
                       <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-3 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#166534]">
                         <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1102,13 +1399,22 @@ export default function BookingFlowPage() {
                   type="button"
                   variant="outline"
                   icon={ArrowLeft}
-                  disabled={Boolean(persistedBooking)}
+                  disabled={Boolean(persistedBooking || unpaidProposalContext)}
                   onClick={() => setSection(2)}
                 >
                   Back to Seat Preferences
                 </Button>
-                {persistedBooking && (
+                {(persistedBooking || unpaidProposalContext) && (
                   <div className="flex flex-wrap items-center gap-2">
+                    {unpaidProposalContext && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => navigate('/events')}
+                      >
+                        Open Events Module
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="outline"
@@ -1120,11 +1426,17 @@ export default function BookingFlowPage() {
                       type="button"
                       variant="secondary"
                       onClick={() => {
+                        clearTransientBookingContext();
                         idempotencyKeyRef.current = generateIdempotencyKey();
                         setPersistedBooking(null);
+                        setUnpaidProposalContext(null);
                         setSelectedSeats([]);
                         setSuccessMsg('');
+                        setSourceCity('');
+                        setDestinationCity('');
+                        setDepartureDate('');
                         setSection(1);
+                        navigate('/booking', { replace: true, state: null });
                       }}
                     >
                       New Booking
@@ -1135,8 +1447,22 @@ export default function BookingFlowPage() {
             </div>
           </Card>
 
-          {/* Generated Receipt View immediately after saving */}
-          {persistedBooking && (
+          {/* Unpaid Flow -> Launch Shared Customer Proposal Generator (No Receipt Issued) */}
+          {unpaidProposalContext && (
+            <Card
+              title={`Customer Proposal Generator — ${unpaidProposalContext.event.event_code}`}
+              subtitle="Prepare bespoke PDF proposal & prefilled Gmail email. Payment remains Not Paid until settled inside Events."
+            >
+              <CustomerProposalWorkspace
+                event={unpaidProposalContext.event}
+                linkedBooking={unpaidProposalContext.booking}
+                onOpenEventsDirectory={() => navigate('/events')}
+              />
+            </Card>
+          )}
+
+          {/* Paid / Non-Proposal Flow -> Generated Receipt View immediately after saving */}
+          {persistedBooking && !unpaidProposalContext && (
             <Card
               title={`Official Booking Receipt — ${persistedBooking.booking_ref}`}
               subtitle="Download PDF or print your saved booking summary"

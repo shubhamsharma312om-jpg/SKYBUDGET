@@ -15,6 +15,10 @@ import {
   Receipt,
   FileText,
   Sparkles,
+  Download,
+  Lock,
+  CheckCircle2,
+  Send,
 } from 'lucide-react';
 import {
   Modal,
@@ -27,12 +31,21 @@ import {
 } from '../../../../design-system';
 import { formatDate, formatINR } from '../../../../shared/utilities/formatters';
 import { fetchEventById, updateEvent } from '../../../../services/travelApiService';
+import { fetchEventReceipt } from '../../../../services/proposalsService';
 import {
   EVENT_STATUS_OPTIONS,
   getEventStatusVariant,
   normalizeDisplayStatus,
 } from './eventStatusUtils';
 import EventQuotationModal from '../../event-planning/components/EventQuotationModal';
+import CustomerProposalModal from '../../../proposals/CustomerProposalModal';
+import { downloadProposalPdf } from '../../../proposals/proposalPdfGenerator';
+import { formatProposalInr } from '../../../proposals/proposalTemplates';
+import BookingReceipt from '../../../shubham/booking/BookingReceipt';
+import {
+  downloadReceiptHtmlFallback,
+  downloadReceiptPdf,
+} from '../../../shubham/booking/receiptExport';
 
 export default function EventDetailsModal({
   isOpen,
@@ -49,6 +62,10 @@ export default function EventDetailsModal({
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState(null);
   const [quotationModalOpen, setQuotationModalOpen] = useState(false);
+  const [proposalModalOpen, setProposalModalOpen] = useState(false);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [receiptBooking, setReceiptBooking] = useState(null);
+  const [loadingReceipt, setLoadingReceipt] = useState(false);
 
   const loadDetail = useCallback(async () => {
     if (!event?.id) return;
@@ -71,6 +88,9 @@ export default function EventDetailsModal({
     if (!isOpen || !event?.id) return;
     setStatusFeedback(null);
     setQuotationModalOpen(false);
+    setProposalModalOpen(false);
+    setReceiptModalOpen(false);
+    setReceiptBooking(null);
     loadDetail();
   }, [isOpen, event?.id, loadDetail]);
 
@@ -90,12 +110,51 @@ export default function EventDetailsModal({
   const budgets = Array.isArray(active.budgets) ? active.budgets : [];
   const expenses = Array.isArray(active.expenses) ? active.expenses : [];
   const quotations = Array.isArray(active.quotations) ? active.quotations : [];
+  const proposals = Array.isArray(active.proposals) ? active.proposals : [];
+  const linkedBooking = active.linked_booking || null;
+  const paymentStatus = active.payment_status || 'Not Set';
+  const isPaid = paymentStatus === 'Paid';
+  const isFailed = paymentStatus === 'Failed';
   const plannerMeta = active.planner_metadata || null;
   const fareSummary =
     plannerMeta?.fare_summary ||
     quotations[0]?.snapshot?.fare_breakdown ||
     quotations[0]?.fare_summary ||
     null;
+
+  const handleOpenOrDownloadReceipt = async (downloadImmediately = false) => {
+    if (!active?.id) return;
+    setLoadingReceipt(true);
+    setStatusFeedback(null);
+    try {
+      const res = await fetchEventReceipt(active.id);
+      const bk = res?.booking;
+      if (!bk) {
+        throw new Error('Payment Receipt data unavailable.');
+      }
+      setReceiptBooking(bk);
+      if (downloadImmediately) {
+        try {
+          downloadReceiptPdf(bk);
+        } catch {
+          downloadReceiptHtmlFallback(bk);
+        }
+        setStatusFeedback({
+          variant: 'success',
+          message: `Downloaded official Payment Receipt ${bk.receipt_number || bk.booking_ref} without creating duplicate records.`,
+        });
+      } else {
+        setReceiptModalOpen(true);
+      }
+    } catch (err) {
+      setStatusFeedback({
+        variant: 'error',
+        message: err?.message || 'Unable to retrieve Payment Receipt.',
+      });
+    } finally {
+      setLoadingReceipt(false);
+    }
+  };
 
   const handleStatusSave = async () => {
     if (!active?.id || statusValue === displayStatus) return;
@@ -131,6 +190,26 @@ export default function EventDetailsModal({
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
+            {isPaid ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Receipt}
+                loading={loadingReceipt}
+                onClick={() => handleOpenOrDownloadReceipt(false)}
+              >
+                View Payment Receipt
+              </Button>
+            ) : !isFailed ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Send}
+                onClick={() => setProposalModalOpen(true)}
+              >
+                {proposals.length > 0 ? 'Proposal Studio' : 'Generate Customer Proposal'}
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               size="sm"
@@ -150,7 +229,7 @@ export default function EventDetailsModal({
                 onEdit?.(active);
               }}
             >
-              Edit Event
+              {isPaid ? 'Edit Event' : 'Edit / Mark Paid'}
             </Button>
             <Button
               variant="danger"
@@ -266,6 +345,179 @@ export default function EventDetailsModal({
                   Notes
                 </p>
                 <p className="text-xs text-[#172033] mt-1 leading-relaxed">{active.description}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Customer Proposal & Payment Receipt Conversion Panel */}
+          <div className="rounded-xl border border-[#CBD5E1] bg-[#FFFFFF] p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#142B4A] inline-flex items-center gap-1.5">
+                  <Receipt className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+                  Payment Status, Customer Proposals &amp; Receipt
+                </h3>
+                <p className="text-[11px] text-[#64748B]">
+                  Same-event workflow preserving customer details, itinerary, and original proposals across conversion.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  variant={
+                    isPaid
+                      ? 'success'
+                      : isFailed
+                      ? 'error'
+                      : paymentStatus === 'Not Paid'
+                      ? 'warning'
+                      : 'neutral'
+                  }
+                  size="sm"
+                  dot
+                >
+                  Payment: {paymentStatus}
+                </Badge>
+                {active.proposal_status && (
+                  <Badge
+                    variant={
+                      isPaid
+                        ? 'success'
+                        : active.proposal_status === 'Awaiting Customer Confirmation'
+                        ? 'warning'
+                        : 'info'
+                    }
+                    size="sm"
+                  >
+                    {active.proposal_status}
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            {isPaid ? (
+              <div className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-0.5 text-xs text-[#166534]">
+                  <p className="font-bold flex items-center gap-1.5 text-sm">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Payment Settled — Official Payment Receipt Unlocked
+                  </p>
+                  <p>
+                    {linkedBooking
+                      ? `Booking Ref: ${linkedBooking.booking_ref} · Receipt: ${linkedBooking.receipt_number} · Amount: ${formatProposalInr(linkedBooking.final_amount_inr)} · Method: ${linkedBooking.payment_method || 'Settled'}`
+                      : `Event settled (${active.payment_method || 'Manual Settlement'}). Reusing existing payment record cleanly.`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    icon={Receipt}
+                    loading={loadingReceipt}
+                    onClick={() => handleOpenOrDownloadReceipt(false)}
+                  >
+                    View Receipt
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    icon={Download}
+                    loading={loadingReceipt}
+                    onClick={() => handleOpenOrDownloadReceipt(true)}
+                  >
+                    Download PDF Receipt
+                  </Button>
+                </div>
+              </div>
+            ) : isFailed ? (
+              <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+                Payment Failed status recorded on this event. Proposals and Payment Receipts are not generated for failed payments. Use Edit Event if you wish to retry settlement.
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-0.5 text-xs text-[#92400E]">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    Payment Receipt Locked Until Paid
+                  </p>
+                  <p>
+                    While status is {paymentStatus}, send a Customer Proposal (3 templates + Gmail compose). To issue a receipt later, edit this event and change Payment Status to Paid.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    icon={Send}
+                    onClick={() => setProposalModalOpen(true)}
+                  >
+                    {proposals.length > 0 ? 'Manage Proposals & Email' : 'Generate Proposal'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    icon={Edit3}
+                    onClick={() => {
+                      onClose();
+                      onEdit?.(active);
+                    }}
+                  >
+                    Mark Paid
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {proposals.length > 0 && (
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#172033]">
+                    Customer Proposal History ({proposals.length})
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setProposalModalOpen(true)}
+                  >
+                    {isPaid ? 'View Proposal Archive' : 'Open Proposal Studio'}
+                  </Button>
+                </div>
+                <div className="divide-y divide-[#E2E8F0]">
+                  {proposals.slice(0, 5).map((prp) => (
+                    <div
+                      key={prp.id}
+                      className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-semibold text-[#2563EB]">
+                          {prp.proposal_ref} · {(prp.template_key || 'EXECUTIVE').replace('_', ' ')}
+                        </p>
+                        <p className="text-[#64748B]">
+                          For {prp.customer_name}
+                          {prp.customer_email ? ` (${prp.customer_email})` : ''} · {prp.proposal_status}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#172033] tabular-nums">
+                          {formatProposalInr(prp.quoted_total_inr)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          icon={Download}
+                          onClick={() => downloadProposalPdf(prp, active)}
+                        >
+                          Proposal PDF
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -551,10 +803,43 @@ export default function EventDetailsModal({
         setQuotationModalOpen(false);
         loadDetail();
       }}
+      event={active}
       eventRecord={active}
       initialQuotations={quotations}
       plannerMetadata={plannerMeta}
     />
+
+    <CustomerProposalModal
+      isOpen={proposalModalOpen}
+      onClose={() => {
+        setProposalModalOpen(false);
+        loadDetail();
+      }}
+      event={active}
+      linkedBooking={linkedBooking}
+      onProposalCreated={() => {
+        loadDetail();
+        onStatusUpdated?.(active);
+      }}
+      onProposalUpdated={() => {
+        loadDetail();
+        onStatusUpdated?.(active);
+      }}
+    />
+
+    <Modal
+      isOpen={receiptModalOpen}
+      onClose={() => setReceiptModalOpen(false)}
+      title={`Official Payment Receipt — ${receiptBooking?.receipt_number || active.event_code}`}
+      subtitle="Converted Event Payment Receipt (Download PDF or Print without duplicating records)"
+      size="xl"
+    >
+      {receiptBooking ? (
+        <BookingReceipt booking={receiptBooking} showActions />
+      ) : (
+        <SkeletonCard />
+      )}
+    </Modal>
     </>
   );
 }

@@ -594,9 +594,10 @@ export default function FareEstimatorPage() {
 
       const now = new Date();
       const nextMeta = {
+        predictionId: result.prediction_id || result.id || null,
         departureDate,
         bookingDate,
-        predictedAtIso: now.toISOString(),
+        predictedAtIso: result.predicted_at || now.toISOString(),
         predictedAt: now.toLocaleString('en-IN', {
           dateStyle: 'medium',
           timeStyle: 'short',
@@ -1214,10 +1215,7 @@ export default function FareEstimatorPage() {
                     id="advanced-travel-preferences-panel"
                     className="px-4 pb-4 pt-3 border-t border-[#E2E8F0] bg-[#F6F8FC]/60 space-y-4"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-[#64748B]">
-                        All advanced parameters are pre-filled with validated CatBoost defaults.
-                      </p>
+                    <div className="flex items-center justify-end">
                       <Button
                         type="button"
                         variant="ghost"
@@ -1243,7 +1241,6 @@ export default function FareEstimatorPage() {
                         size="sm"
                         value={flightNumber}
                         onChange={(e) => setFlightNumber(e.target.value)}
-                        helperText="Default: AI-505"
                       />
 
                       <Select
@@ -1287,7 +1284,6 @@ export default function FareEstimatorPage() {
                         max="48"
                         value={duration}
                         onChange={(e) => setDuration(e.target.value)}
-                        helperText="Default: 3.75 hrs (0.1–48)"
                       />
 
                       <Input

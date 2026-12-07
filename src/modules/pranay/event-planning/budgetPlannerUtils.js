@@ -375,8 +375,13 @@ export function computeEventBudgetIntelligence({
 
   // Prevent accidental over-allocation unless the user explicitly confirms it
   const overAllocationBlocked = isOverAllocated && !confirmOverAllocation;
+  const budgetMissingOrZero = !hasConfiguredBudget || totalAllocatedEventBudget <= 0;
 
-  const isBudgetStepValid = !hasFieldErrors && !overAllocationBlocked;
+  if (totalBudgetValidation.isValid && budgetMissingOrZero && String(totalEventBudgetInput ?? '').trim() !== '') {
+    fieldErrors.totalEventBudget = 'Overall Event Budget must be greater than ₹0.00.';
+  }
+
+  const isBudgetStepValid = !hasFieldErrors && !budgetMissingOrZero && !overAllocationBlocked;
 
   // Build category breakdown rows with percentage of planned expenditure & percentage of total budget
   const categoryBreakdownRows = BUDGET_ALLOCATION_CATEGORIES.map((cat) => {
@@ -446,6 +451,7 @@ export function computeEventBudgetIntelligence({
     plannedCostPerPassenger,
     remainingBudgetPerPassenger,
     hasConfiguredBudget,
+    budgetMissingOrZero,
     isOverAllocated,
     confirmOverAllocation,
     overAllocationBlocked,

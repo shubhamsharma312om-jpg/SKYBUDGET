@@ -46,10 +46,10 @@ import {
 import { DATE_RANGE_OPTIONS } from '../../../services/dashboardService';
 import { checkDatabaseHealth } from '../../../services/travelApiService';
 import { checkCatBoostHealth, fetchModelInfo } from '../../../services/predictionService';
-import { CATBOOST_PROJECT_LINKS } from '../fare-estimator/catboostReportExport';
 import {
   CATBOOST_AIRLINES,
   CATBOOST_CLASSES,
+  CATBOOST_PROJECT_LINKS,
   CATBOOST_STOPS,
   CATBOOST_TIMES,
 } from '../fare-estimator/fareEstimatorDefaults';
